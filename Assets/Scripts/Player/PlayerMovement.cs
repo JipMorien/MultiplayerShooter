@@ -114,6 +114,9 @@ public class PlayerMovement : MonoBehaviour
         controller.Move(
             finalMovement * Time.deltaTime
         );
+        
+        
+
     }
     private void HandleCrouch()
     {

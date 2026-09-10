@@ -5,31 +5,39 @@ using UnityEngine.InputSystem;
 public class WeaponManager : MonoBehaviour
 {
     [Header("References")]
+    [SerializeField] private Transform weaponModelParent;
     [SerializeField] private Camera playerCamera;
     [SerializeField] private Transform muzzlePoint;
     [SerializeField] private LineRenderer tracer;
+    [SerializeField] private WeaponRecoil weaponRecoil;
+    [SerializeField] private ParticleSystem muzzleFlash;
 
-    [Header("Weapon")]
-    [SerializeField] private float damage = 25f;
-    [SerializeField] private float range = 100f;
-    [SerializeField] private float fireRate = 3f;
+    [Header("Loadout")]
+    [SerializeField] private KitData activeKit;
 
-    [Header("Ammo")]
-    [SerializeField] private int magazineSize = 12;
-    [SerializeField] private int reserveAmmo = 48;
-    [SerializeField] private float reloadTime = 1.5f;
+    private KitData pendingKit;
+
+    [Header("Weapons")]
+    [SerializeField] private WeaponSlot[] weaponSlots;
+
+    private WeaponSlot currentSlot;
+    private WeaponData weaponData;
 
     [Header("Tracer")]
     [SerializeField] private float tracerDuration = 0.08f;
-    [SerializeField] private WeaponRecoil weaponRecoil;
-    [SerializeField] private ParticleSystem muzzleFlash;
+
     private int currentAmmo;
+    private int reserveAmmo;
+
     private float nextFireTime;
     private bool isReloading;
 
+    public int CurrentAmmo => currentAmmo;
+    public int ReserveAmmo => reserveAmmo;
+
     private void Awake()
     {
-        currentAmmo = magazineSize;
+        ApplyKit(activeKit);
 
         if (tracer != null)
         {
@@ -37,13 +45,146 @@ public class WeaponManager : MonoBehaviour
         }
     }
 
+    public void SelectKit(KitData newKit)
+    {
+        if (newKit == null)
+            return;
+
+        pendingKit = newKit;
+
+        Debug.Log(
+            "Selected kit for next respawn: " +
+            newKit.kitName
+        );
+    }
+
+    public void ApplyPendingKit()
+    {
+        if (pendingKit == null)
+            return;
+
+        activeKit = pendingKit;
+        pendingKit = null;
+
+        ApplyKit(activeKit);
+    }
+
+    private void ApplyKit(KitData kit)
+    {
+        if (kit == null)
+            return;
+
+        if (weaponSlots == null || weaponSlots.Length < 2)
+            return;
+
+        // Verwijder oude weapon models uit de RecoilPivot
+        foreach (Transform child in weaponModelParent)
+        {
+            Destroy(child.gameObject);
+        }
+
+        // Data instellen
+        weaponSlots[0].data = kit.mainWeapon;
+        weaponSlots[1].data = kit.secondaryWeapon;
+
+        // Nieuwe models maken
+        weaponSlots[0].model = CreateWeaponModel(kit.mainWeaponModel);
+        weaponSlots[1].model = CreateWeaponModel(kit.secondaryWeaponModel);
+
+        // Ammo initialiseren en models verbergen
+        foreach (WeaponSlot slot in weaponSlots)
+        {
+            slot.Initialize();
+
+            if (slot.model != null)
+            {
+                slot.model.SetActive(false);
+            }
+        }
+
+        currentSlot = null;
+
+        // Begin altijd met main weapon
+        EquipWeapon(0);
+    }
+    
+    private GameObject CreateWeaponModel(GameObject prefab)
+    {
+        if (prefab == null || weaponModelParent == null)
+            return null;
+
+        GameObject model = Instantiate(
+            prefab,
+            weaponModelParent
+        );
+
+        return model;
+    }
+
+    private void EquipWeapon(int index)
+    {
+        if (index < 0 || index >= weaponSlots.Length)
+            return;
+
+        WeaponSlot newSlot = weaponSlots[index];
+
+        if (newSlot == null || newSlot.data == null)
+            return;
+
+        SaveCurrentAmmo();
+
+        if (currentSlot != null &&
+            currentSlot.model != null)
+        {
+            currentSlot.model.SetActive(false);
+        }
+
+        currentSlot = newSlot;
+        weaponData = currentSlot.data;
+
+        currentAmmo = currentSlot.currentAmmo;
+        reserveAmmo = currentSlot.reserveAmmo;
+
+        if (currentSlot.model != null)
+        {
+            currentSlot.model.SetActive(true);
+        }
+
+        Debug.Log(
+            "Equipped: " +
+            weaponData.weaponName
+        );
+    }
+
+    private void SaveCurrentAmmo()
+    {
+        if (currentSlot == null)
+            return;
+
+        currentSlot.currentAmmo = currentAmmo;
+        currentSlot.reserveAmmo = reserveAmmo;
+    }
+
     private void Update()
     {
-        if (Mouse.current == null || Keyboard.current == null)
+        if (Mouse.current == null ||
+            Keyboard.current == null)
+        {
             return;
+        }
 
         if (isReloading)
             return;
+
+        if (Keyboard.current.digit1Key.wasPressedThisFrame)
+        {
+            EquipWeapon(0);
+        }
+
+        if (Keyboard.current.digit2Key.wasPressedThisFrame)
+        {
+            EquipWeapon(1);
+        }
 
         if (Keyboard.current.rKey.wasPressedThisFrame)
         {
@@ -51,10 +192,24 @@ public class WeaponManager : MonoBehaviour
             return;
         }
 
-        if (
-            Mouse.current.leftButton.wasPressedThisFrame &&
-            Time.time >= nextFireTime
-        )
+        if (weaponData == null)
+            return;
+
+        bool wantsToShoot;
+
+        if (weaponData.automatic)
+        {
+            wantsToShoot =
+                Mouse.current.leftButton.isPressed;
+        }
+        else
+        {
+            wantsToShoot =
+                Mouse.current.leftButton.wasPressedThisFrame;
+        }
+
+        if (wantsToShoot &&
+            Time.time >= nextFireTime)
         {
             Shoot();
         }
@@ -62,6 +217,9 @@ public class WeaponManager : MonoBehaviour
 
     private void Shoot()
     {
+        if (weaponData == null)
+            return;
+
         if (currentAmmo <= 0)
         {
             StartReload();
@@ -69,18 +227,21 @@ public class WeaponManager : MonoBehaviour
         }
 
         currentAmmo--;
-        
+        SaveCurrentAmmo();
+
         if (weaponRecoil != null)
         {
             weaponRecoil.Recoil();
         }
-        
+
         if (muzzleFlash != null)
         {
             muzzleFlash.Play();
         }
 
-        nextFireTime = Time.time + (1f / fireRate);
+        nextFireTime =
+            Time.time +
+            (1f / weaponData.fireRate);
 
         Ray ray = new Ray(
             playerCamera.transform.position,
@@ -88,21 +249,36 @@ public class WeaponManager : MonoBehaviour
         );
 
         Vector3 endPoint =
-            ray.origin + ray.direction * range;
+            ray.origin +
+            ray.direction * weaponData.range;
 
-        if (Physics.Raycast(ray, out RaycastHit hit, range))
+        if (Physics.Raycast(
+                ray,
+                out RaycastHit hit,
+                weaponData.range))
         {
             endPoint = hit.point;
+
+            Health health =
+                hit.collider.GetComponentInParent<Health>();
+
+            if (health != null)
+            {
+                health.TakeDamage(
+                    weaponData.damage
+                );
+            }
 
             Debug.Log(
                 "Hit: " +
                 hit.collider.name +
                 " | Damage: " +
-                damage
+                weaponData.damage
             );
         }
 
-        if (tracer != null && muzzlePoint != null)
+        if (tracer != null &&
+            muzzlePoint != null)
         {
             StartCoroutine(
                 ShowTracer(
@@ -122,10 +298,13 @@ public class WeaponManager : MonoBehaviour
 
     private void StartReload()
     {
+        if (weaponData == null)
+            return;
+
         if (isReloading)
             return;
 
-        if (currentAmmo >= magazineSize)
+        if (currentAmmo >= weaponData.magazineSize)
             return;
 
         if (reserveAmmo <= 0)
@@ -141,17 +320,23 @@ public class WeaponManager : MonoBehaviour
         Debug.Log("Reloading...");
 
         yield return new WaitForSeconds(
-            reloadTime
+            weaponData.reloadTime
         );
 
         int ammoNeeded =
-            magazineSize - currentAmmo;
+            weaponData.magazineSize -
+            currentAmmo;
 
         int ammoToLoad =
-            Mathf.Min(ammoNeeded, reserveAmmo);
+            Mathf.Min(
+                ammoNeeded,
+                reserveAmmo
+            );
 
         currentAmmo += ammoToLoad;
         reserveAmmo -= ammoToLoad;
+
+        SaveCurrentAmmo();
 
         isReloading = false;
 
@@ -170,8 +355,15 @@ public class WeaponManager : MonoBehaviour
     {
         tracer.enabled = true;
 
-        tracer.SetPosition(0, startPoint);
-        tracer.SetPosition(1, endPoint);
+        tracer.SetPosition(
+            0,
+            startPoint
+        );
+
+        tracer.SetPosition(
+            1,
+            endPoint
+        );
 
         yield return new WaitForSeconds(
             tracerDuration
