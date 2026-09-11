@@ -11,6 +11,8 @@ public class WeaponManager : MonoBehaviour
     [SerializeField] private LineRenderer tracer;
     [SerializeField] private WeaponRecoil weaponRecoil;
     [SerializeField] private ParticleSystem muzzleFlash;
+[SerializeField] private AudioSource weaponAudioSource;
+[SerializeField] private AudioClip gunshotSound;
 
     [Header("Loadout")]
     [SerializeField] private KitData activeKit;
@@ -238,6 +240,11 @@ public class WeaponManager : MonoBehaviour
         {
             muzzleFlash.Play();
         }
+
+if (weaponAudioSource != null && gunshotSound != null)
+{
+    weaponAudioSource.PlayOneShot(gunshotSound);
+}
 
         nextFireTime =
             Time.time +

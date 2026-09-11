@@ -12,6 +12,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 131d1c01ebba93344a31cbd050f9ef0f, type: 3}
   m_Name: ShotgunKit
   m_EditorClassIdentifier: Assembly-CSharp::KitData
-  kitName: 
-  mainWeapon: {fileID: 0}
-  secondaryWeapon: {fileID: 0}
+  kitName: ShotgunKit
+  mainWeapon: {fileID: 11400000, guid: 46405fa5773e06e479fa0b9f291d28c4, type: 2}
+  mainWeaponModel: {fileID: 7173258908902561909, guid: bbb527fb770175a40ba762bed659a097, type: 3}
+  secondaryWeapon: {fileID: 11400000, guid: ed05873ce60db0f45b3a260f0d66c38b, type: 2}
+  secondaryWeaponModel: {fileID: 4701096465485316898, guid: 74a36e33f58cb724f9ea39bfecfa05ff, type: 3}

@@ -12,6 +12,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 131d1c01ebba93344a31cbd050f9ef0f, type: 3}
   m_Name: SniperKit
   m_EditorClassIdentifier: Assembly-CSharp::KitData
-  kitName: 
-  mainWeapon: {fileID: 0}
-  secondaryWeapon: {fileID: 0}
+  kitName: SniperKit
+  mainWeapon: {fileID: 11400000, guid: 10cdbdc207b913942b0ad70562dad650, type: 2}
+  mainWeaponModel: {fileID: 8034840114531319559, guid: c862d62a5f95a7f41a19d1959ddc3bff, type: 3}
+  secondaryWeapon: {fileID: 11400000, guid: ed05873ce60db0f45b3a260f0d66c38b, type: 2}
+  secondaryWeaponModel: {fileID: 4701096465485316898, guid: 74a36e33f58cb724f9ea39bfecfa05ff, type: 3}

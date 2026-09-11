@@ -14,4 +14,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::KitData
   kitName: ARKit
   mainWeapon: {fileID: 11400000, guid: 7162b3e7056bea54799a12c585b8c60a, type: 2}
+  mainWeaponModel: {fileID: 5538727354445666155, guid: d84c456d094888748a62eedbd754fed2, type: 3}
   secondaryWeapon: {fileID: 11400000, guid: ed05873ce60db0f45b3a260f0d66c38b, type: 2}
+  secondaryWeaponModel: {fileID: 4701096465485316898, guid: 74a36e33f58cb724f9ea39bfecfa05ff, type: 3}
