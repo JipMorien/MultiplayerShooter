@@ -4,8 +4,6 @@ using UnityEngine;
 public class PlayerRespawn : MonoBehaviour
 {
     [SerializeField] private Health health;
-    [SerializeField] private Transform spawnPoint;
-    [SerializeField] private GameObject deathScreen;
 
     [SerializeField] private PlayerMovement playerMovement;
     [SerializeField] private PlayerLook playerLook;
@@ -13,16 +11,27 @@ public class PlayerRespawn : MonoBehaviour
 
     [SerializeField] private float respawnDelay = 5f;
 
-    private CharacterController controller;
+    // Zit in de scene, wordt gezet door LocalPlayerBinder.
+    private GameObject deathScreen;
+
+    private NetworkPlayer networkPlayer;
     private bool respawning;
 
     private void Awake()
     {
-        controller = GetComponent<CharacterController>();
+        networkPlayer = GetComponent<NetworkPlayer>();
+    }
+
+    public void SetDeathScreen(GameObject screen)
+    {
+        deathScreen = screen;
     }
 
     private void Update()
     {
+        if (!health.IsSpawned)
+            return;
+
         if (health.IsDead && !respawning)
         {
             StartCoroutine(Respawn());
@@ -37,20 +46,26 @@ public class PlayerRespawn : MonoBehaviour
         playerLook.enabled = false;
         weaponManager.enabled = false;
 
-        deathScreen.SetActive(true);
+        if (deathScreen != null)
+        {
+            deathScreen.SetActive(true);
+        }
 
         yield return new WaitForSeconds(respawnDelay);
 
-        controller.enabled = false;
-        transform.position = spawnPoint.position;
-        transform.rotation = spawnPoint.rotation;
-        controller.enabled = true;
+        networkPlayer.MoveToRandomSpawn();
 
-        health.RestoreFullHealth();
-        
+        // De host zet de health terug; wacht tot dat binnen is,
+        // anders start de respawn meteen opnieuw.
+        health.RequestRespawnRpc();
+        yield return new WaitUntil(() => !health.IsDead);
+
         weaponManager.ApplyPendingKit();
 
-        deathScreen.SetActive(false);
+        if (deathScreen != null)
+        {
+            deathScreen.SetActive(false);
+        }
 
         playerMovement.enabled = true;
         playerLook.enabled = true;

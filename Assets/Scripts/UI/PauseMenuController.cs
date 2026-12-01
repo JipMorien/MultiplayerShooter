@@ -13,12 +13,33 @@ public class PauseMenuController : MonoBehaviour
 
     private void Start()
     {
+        // Voor het joinen is er nog geen speler: alleen het menu verbergen,
+        // de cursor moet vrij blijven voor de Host/Join knoppen.
+        if (playerMovement == null)
+        {
+            pauseMenu.SetActive(false);
+            return;
+        }
+
+        CloseMenu();
+    }
+
+    // Wordt aangeroepen zodra de eigen speler gespawnd is.
+    public void Bind(
+        PlayerMovement movement,
+        PlayerLook look,
+        WeaponManager weapons)
+    {
+        playerMovement = movement;
+        playerLook = look;
+        weaponManager = weapons;
+
         CloseMenu();
     }
 
     private void Update()
     {
-        if (Keyboard.current == null)
+        if (Keyboard.current == null || playerMovement == null)
             return;
 
         if (Keyboard.current.escapeKey.wasPressedThisFrame)
@@ -30,6 +51,8 @@ public class PauseMenuController : MonoBehaviour
         }
     }
 
+    // In multiplayer gaat de game gewoon door, dit menu
+    // zet alleen je eigen input uit.
     private void OpenMenu()
     {
         isOpen = true;

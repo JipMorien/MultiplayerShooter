@@ -37,8 +37,12 @@ public class WeaponManager : MonoBehaviour
     public int CurrentAmmo => currentAmmo;
     public int ReserveAmmo => reserveAmmo;
 
+    private NetworkWeapon networkWeapon;
+
     private void Awake()
     {
+        networkWeapon = GetComponentInParent<NetworkWeapon>();
+
         ApplyKit(activeKit);
 
         if (tracer != null)
@@ -236,16 +240,6 @@ public class WeaponManager : MonoBehaviour
             weaponRecoil.Recoil();
         }
 
-        if (muzzleFlash != null)
-        {
-            muzzleFlash.Play();
-        }
-
-if (weaponAudioSource != null && gunshotSound != null)
-{
-    weaponAudioSource.PlayOneShot(gunshotSound);
-}
-
         nextFireTime =
             Time.time +
             (1f / weaponData.fireRate);
@@ -264,24 +258,39 @@ if (weaponAudioSource != null && gunshotSound != null)
                 out RaycastHit hit,
                 weaponData.range))
         {
+            // Lokale raycast is alleen voor de tracer.
             endPoint = hit.point;
+        }
 
-            Health health =
-                hit.collider.GetComponentInParent<Health>();
+        // De host beslist of het schot raak is.
+        networkWeapon.RequestShot(
+            ray.origin,
+            ray.direction,
+            weaponData.damage,
+            weaponData.range
+        );
 
-            if (health != null)
-            {
-                health.TakeDamage(
-                    weaponData.damage
-                );
-            }
+        PlayShotEffects(endPoint);
 
-            Debug.Log(
-                "Hit: " +
-                hit.collider.name +
-                " | Damage: " +
-                weaponData.damage
-            );
+        Debug.Log(
+            "Ammo: " +
+            currentAmmo +
+            " / " +
+            reserveAmmo
+        );
+    }
+
+    // Ook aangeroepen via NetworkWeapon, zodat je andere spelers ziet schieten.
+    public void PlayShotEffects(Vector3 endPoint)
+    {
+        if (muzzleFlash != null)
+        {
+            muzzleFlash.Play();
+        }
+
+        if (weaponAudioSource != null && gunshotSound != null)
+        {
+            weaponAudioSource.PlayOneShot(gunshotSound);
         }
 
         if (tracer != null &&
@@ -294,13 +303,6 @@ if (weaponAudioSource != null && gunshotSound != null)
                 )
             );
         }
-
-        Debug.Log(
-            "Ammo: " +
-            currentAmmo +
-            " / " +
-            reserveAmmo
-        );
     }
 
     private void StartReload()
