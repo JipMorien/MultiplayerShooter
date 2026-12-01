@@ -8,6 +8,9 @@ public class PlayerLook : MonoBehaviour
 
     private float verticalRotation = 0f;
 
+    // Positief = omlaag kijken. Wordt gedeeld zodat anderen zien waar je kijkt.
+    public float Pitch => verticalRotation;
+
     private void Start()
     {
         Cursor.lockState = CursorLockMode.Locked;

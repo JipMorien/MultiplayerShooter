@@ -34,14 +34,23 @@ public class WeaponManager : MonoBehaviour
     private float nextFireTime;
     private bool isReloading;
 
+    // Voor andere spelers wordt het wapen in de handen van de soldaat gezet.
+    public Transform WeaponModelParent => weaponModelParent;
+    public GameObject CurrentModel => currentSlot != null ? currentSlot.model : null;
+
     public int CurrentAmmo => currentAmmo;
     public int ReserveAmmo => reserveAmmo;
 
     private NetworkWeapon networkWeapon;
+    private CameraFeel cameraFeel;
+
+    // Het "Muzzle" punt op de loop van het huidige wapen.
+    private Transform currentMuzzle;
 
     private void Awake()
     {
         networkWeapon = GetComponentInParent<NetworkWeapon>();
+        cameraFeel = playerCamera.GetComponent<CameraFeel>();
 
         ApplyKit(activeKit);
 
@@ -151,10 +160,15 @@ public class WeaponManager : MonoBehaviour
         currentAmmo = currentSlot.currentAmmo;
         reserveAmmo = currentSlot.reserveAmmo;
 
+        currentMuzzle = null;
+
         if (currentSlot.model != null)
         {
             currentSlot.model.SetActive(true);
+            currentMuzzle = currentSlot.model.transform.Find("Muzzle");
         }
+
+        SyncMuzzlePoint();
 
         Debug.Log(
             "Equipped: " +
@@ -240,6 +254,14 @@ public class WeaponManager : MonoBehaviour
             weaponRecoil.Recoil();
         }
 
+        // Zwaardere wapens schoppen harder.
+        if (cameraFeel != null)
+        {
+            cameraFeel.Kick(
+                Mathf.Clamp(weaponData.damage * 0.04f, 0.4f, 3f)
+            );
+        }
+
         nextFireTime =
             Time.time +
             (1f / weaponData.fireRate);
@@ -280,9 +302,26 @@ public class WeaponManager : MonoBehaviour
         );
     }
 
+    // Flash en tracer beginnen op de loop van het wapen dat je vasthebt,
+    // ook als het wapen door recoil even naar achteren schiet.
+    private void LateUpdate()
+    {
+        SyncMuzzlePoint();
+    }
+
+    private void SyncMuzzlePoint()
+    {
+        if (currentMuzzle != null && muzzlePoint != null)
+        {
+            muzzlePoint.position = currentMuzzle.position;
+        }
+    }
+
     // Ook aangeroepen via NetworkWeapon, zodat je andere spelers ziet schieten.
     public void PlayShotEffects(Vector3 endPoint)
     {
+        SyncMuzzlePoint();
+
         if (muzzleFlash != null)
         {
             muzzleFlash.Play();

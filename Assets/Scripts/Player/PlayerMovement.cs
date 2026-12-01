@@ -22,6 +22,10 @@ public class PlayerMovement : MonoBehaviour
     private CharacterController controller;
     private float verticalVelocity;
     private bool isCrouching;
+
+    public bool IsCrouching => isCrouching;
+    public float StandingHeight => standingHeight;
+    public float CrouchingHeight => crouchingHeight;
     private void Awake()
     {
         controller = GetComponent<CharacterController>();

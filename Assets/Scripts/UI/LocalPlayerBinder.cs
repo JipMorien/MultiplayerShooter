@@ -46,6 +46,11 @@ public class LocalPlayerBinder : MonoBehaviour
         }
     }
 
+    public void ShowHit()
+    {
+        hud.ShowHit();
+    }
+
     public void ShowKill()
     {
         hud.ShowKill();

@@ -1,5 +1,36 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
+--- !u!1 &3748985777569133214
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 6753297738219422594}
+  m_Layer: 0
+  m_Name: Muzzle
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &6753297738219422594
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3748985777569133214}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0.46381807, y: -0.5337491, z: -0.5335715, w: 0.4639895}
+  m_LocalPosition: {x: -0.013348442, y: 0.000034045053, z: 0.00068191526}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 7262806667472070077}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &7151739651835789910
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -58,6 +89,14 @@ PrefabInstance:
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
-    m_AddedGameObjects: []
+    m_AddedGameObjects:
+    - targetCorrespondingSourceObject: {fileID: -8679921383154817045, guid: a4faf36a836f05147966f96fafa78edb, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 6753297738219422594}
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: a4faf36a836f05147966f96fafa78edb, type: 3}
+--- !u!4 &7262806667472070077 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: a4faf36a836f05147966f96fafa78edb, type: 3}
+  m_PrefabInstance: {fileID: 7151739651835789910}
+  m_PrefabAsset: {fileID: 0}

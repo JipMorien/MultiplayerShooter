@@ -62,6 +62,11 @@ public class NetworkWeapon : NetworkBehaviour
 
                 health.TakeDamage(damage);
 
+                if (wasAlive)
+                {
+                    HitConfirmedRpc();
+                }
+
                 if (wasAlive && health.IsDead)
                 {
                     KillConfirmedRpc();
@@ -72,6 +77,16 @@ public class NetworkWeapon : NetworkBehaviour
         }
 
         ShowShotRpc(endPoint);
+    }
+
+    // Hitmarker: de host bevestigt dat je raak schoot.
+    [Rpc(SendTo.Owner)]
+    private void HitConfirmedRpc()
+    {
+        if (LocalPlayerBinder.Instance != null)
+        {
+            LocalPlayerBinder.Instance.ShowHit();
+        }
     }
 
     // Alleen de schutter krijgt te zien dat hij een kill heeft.

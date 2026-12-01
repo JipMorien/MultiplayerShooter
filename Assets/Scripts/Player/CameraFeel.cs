@@ -1,0 +1,129 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+// Zit op PlayerCamera. Maakt lopen, landen en schieten voelbaar:
+// head bob, FOV-boost bij sprinten, een dip bij het landen en een kick bij schieten.
+// CameraHolder doet crouch en kijken, dus dit beweegt alleen de camera zelf.
+public class CameraFeel : MonoBehaviour
+{
+    [Header("Head bob")]
+    [SerializeField] private float bobFrequency = 1.6f;
+    [SerializeField] private float bobAmount = 0.045f;
+
+    [Header("Sprint FOV")]
+    [SerializeField] private float sprintFovBoost = 8f;
+    [SerializeField] private float sprintSpeedThreshold = 6f;
+    [SerializeField] private float fovLerpSpeed = 8f;
+
+    [Header("Landing")]
+    [SerializeField] private float landingDip = 0.12f;
+    [SerializeField] private float landingRecovery = 8f;
+
+    [Header("Shot kick")]
+    [SerializeField] private float kickRecovery = 12f;
+
+    private Camera cam;
+    private CharacterController controller;
+
+    private Vector3 startLocalPosition;
+    private float baseFov;
+
+    private float bobTimer;
+    private float bobWeight;
+
+    private bool wasGrounded = true;
+    private float airborneVelocity;
+    private float landingOffset;
+
+    private float kickPitch;
+    private float kickYaw;
+
+    private void Awake()
+    {
+        cam = GetComponent<Camera>();
+        controller = GetComponentInParent<CharacterController>();
+
+        startLocalPosition = transform.localPosition;
+        baseFov = cam.fieldOfView;
+    }
+
+    public void Kick(float degrees)
+    {
+        kickPitch += degrees;
+        kickYaw += Random.Range(-degrees, degrees) * 0.3f;
+    }
+
+    private void LateUpdate()
+    {
+        // Camera staat uit bij andere spelers.
+        if (!cam.enabled || controller == null)
+            return;
+
+        float dt = Time.deltaTime;
+
+        Vector3 horizontalVelocity = controller.velocity;
+        horizontalVelocity.y = 0f;
+        float speed = horizontalVelocity.magnitude;
+        bool grounded = controller.isGrounded;
+
+        // --------------------
+        // Head bob
+        // --------------------
+
+        bool moving = grounded && speed > 0.5f;
+        bobWeight = Mathf.Lerp(bobWeight, moving ? 1f : 0f, dt * 8f);
+        bobTimer += dt * speed * bobFrequency;
+
+        float amount = bobAmount * Mathf.Clamp(speed / 5f, 0.5f, 1.6f) * bobWeight;
+
+        Vector3 bobOffset = new Vector3(
+            Mathf.Cos(bobTimer * 0.5f) * amount * 0.6f,
+            Mathf.Sin(bobTimer) * amount,
+            0f
+        );
+
+        // --------------------
+        // Landing
+        // --------------------
+
+        if (!grounded)
+        {
+            airborneVelocity = Mathf.Min(airborneVelocity, controller.velocity.y);
+        }
+        else if (!wasGrounded)
+        {
+            float impact = Mathf.Clamp01(-airborneVelocity / 12f);
+            landingOffset = -landingDip * impact;
+            airborneVelocity = 0f;
+        }
+
+        wasGrounded = grounded;
+        landingOffset = Mathf.Lerp(landingOffset, 0f, dt * landingRecovery);
+
+        transform.localPosition =
+            startLocalPosition +
+            bobOffset +
+            Vector3.up * landingOffset;
+
+        // --------------------
+        // Sprint FOV
+        // --------------------
+
+        bool sprinting =
+            Keyboard.current != null &&
+            Keyboard.current.leftShiftKey.isPressed &&
+            speed > sprintSpeedThreshold;
+
+        float targetFov = baseFov + (sprinting ? sprintFovBoost : 0f);
+        cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFov, dt * fovLerpSpeed);
+
+        // --------------------
+        // Shot kick
+        // --------------------
+
+        kickPitch = Mathf.Lerp(kickPitch, 0f, dt * kickRecovery);
+        kickYaw = Mathf.Lerp(kickYaw, 0f, dt * kickRecovery);
+
+        transform.localRotation = Quaternion.Euler(-kickPitch, kickYaw, 0f);
+    }
+}

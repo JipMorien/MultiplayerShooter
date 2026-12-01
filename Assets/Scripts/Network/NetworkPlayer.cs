@@ -17,6 +17,28 @@ public class NetworkPlayer : NetworkBehaviour
     private AudioListener audioListener;
     private CharacterController controller;
     private NetworkTransform networkTransform;
+    private SoldierLook soldier;
+
+    // Index in SoldierLook.Palette, bepaald door de host.
+    private readonly NetworkVariable<int> skinColor = new NetworkVariable<int>();
+
+    // Hoe ver de eigenaar omhoog/omlaag kijkt. Links/rechts zit al in de rotatie
+    // van de speler zelf (ClientNetworkTransform).
+    private readonly NetworkVariable<float> lookPitch = new NetworkVariable<float>(
+        0f,
+        NetworkVariableReadPermission.Everyone,
+        NetworkVariableWritePermission.Owner
+    );
+
+    // Pas versturen als de hoek echt veranderd is, scheelt netwerkverkeer.
+    private const float PitchSendThreshold = 1f;
+
+    // De eigenaar bepaalt of hij hurkt; iedereen ziet het en de host past de hitbox aan.
+    private readonly NetworkVariable<bool> crouching = new NetworkVariable<bool>(
+        false,
+        NetworkVariableReadPermission.Everyone,
+        NetworkVariableWritePermission.Owner
+    );
 
     public PlayerMovement PlayerMovement => playerMovement;
     public PlayerLook PlayerLook => playerLook;
@@ -35,14 +57,35 @@ public class NetworkPlayer : NetworkBehaviour
         audioListener = GetComponentInChildren<AudioListener>();
         controller = GetComponent<CharacterController>();
         networkTransform = GetComponent<NetworkTransform>();
+        soldier = GetComponentInChildren<SoldierLook>(true);
     }
 
     public override void OnNetworkSpawn()
     {
         health.DeathStateChanged += OnDeathStateChanged;
 
+        // De host deelt de kleuren uit, zodat iedereen dezelfde kleur ziet.
+        if (IsServer)
+        {
+            skinColor.Value = (int)(OwnerClientId % (ulong)SoldierLook.Palette.Length);
+        }
+
+        if (soldier != null)
+        {
+            skinColor.OnValueChanged += OnSkinColorChanged;
+            soldier.SetColor(skinColor.Value);
+        }
+
+        crouching.OnValueChanged += OnCrouchingChanged;
+        OnCrouchingChanged(false, crouching.Value);
+
         if (IsOwner)
         {
+            if (soldier != null)
+            {
+                soldier.SetFirstPerson();
+            }
+
             // Eigen speler: naar een spawnpoint en de HUD/menu's koppelen.
             MoveToRandomSpawn(false);
 
@@ -66,11 +109,69 @@ public class NetworkPlayer : NetworkBehaviour
         {
             audioListener.enabled = false;
         }
+
+        if (soldier != null && weaponManager.WeaponModelParent != null)
+        {
+            soldier.AttachWeapon(
+                weaponManager.WeaponModelParent.parent,
+                weaponManager.CurrentModel
+            );
+        }
+    }
+
+    private void Update()
+    {
+        if (!IsSpawned)
+            return;
+
+        if (IsOwner)
+        {
+            if (crouching.Value != playerMovement.IsCrouching)
+            {
+                crouching.Value = playerMovement.IsCrouching;
+            }
+
+            if (Mathf.Abs(lookPitch.Value - playerLook.Pitch) > PitchSendThreshold)
+            {
+                lookPitch.Value = playerLook.Pitch;
+            }
+        }
+
+        if (soldier != null)
+        {
+            soldier.SetAimPitch(lookPitch.Value);
+        }
+    }
+
+    private void OnCrouchingChanged(bool previous, bool current)
+    {
+        if (soldier != null)
+        {
+            soldier.SetCrouching(current);
+        }
+
+        // De eigenaar doet dit zelf in PlayerMovement. Voor de rest (en dus ook
+        // op de host, die de hits controleert) de hitbox meeschalen.
+        if (!IsOwner)
+        {
+            controller.height = current
+                ? playerMovement.CrouchingHeight
+                : playerMovement.StandingHeight;
+
+            controller.center = new Vector3(0f, controller.height / 2f, 0f);
+        }
     }
 
     public override void OnNetworkDespawn()
     {
         health.DeathStateChanged -= OnDeathStateChanged;
+        skinColor.OnValueChanged -= OnSkinColorChanged;
+        crouching.OnValueChanged -= OnCrouchingChanged;
+    }
+
+    private void OnSkinColorChanged(int previous, int current)
+    {
+        soldier.SetColor(current);
     }
 
     // Renderers die we bij de death hebben uitgezet, zodat we bij de respawn
