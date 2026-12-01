@@ -1,3 +1,6 @@
+using System.Collections.Generic;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
 using UnityEngine;
@@ -8,6 +11,13 @@ public class ConnectionMenu : MonoBehaviour
 {
     [SerializeField] private string address = "127.0.0.1";
     [SerializeField] private ushort port = 7777;
+
+    private void Awake()
+    {
+        // Anders pauzeert een build als je alt-tabt, en als de host dat doet
+        // bevriest het spel voor iedereen.
+        Application.runInBackground = true;
+    }
 
     private void OnGUI()
     {
@@ -20,11 +30,17 @@ public class ConnectionMenu : MonoBehaviour
         float scale = Screen.height / 540f;
         GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
 
-        GUILayout.BeginArea(new Rect(10f, 10f, 220f, 200f));
+        GUILayout.BeginArea(new Rect(10f, 10f, 320f, 400f));
 
         if (networkManager.IsServer)
         {
             GUILayout.Label("Host op poort " + port);
+
+            // Zodat de host weet welk IP hij aan vrienden moet geven.
+            foreach (string ip in GetLocalAddresses())
+            {
+                GUILayout.Label("Deel: " + ip);
+            }
         }
         else if (networkManager.IsClient)
         {
@@ -59,6 +75,36 @@ public class ConnectionMenu : MonoBehaviour
         }
 
         GUILayout.EndArea();
+    }
+
+    private List<string> localAddresses;
+
+    // IPv4-adressen van alle actieve netwerkkaarten (Wi-Fi, ethernet, Tailscale/Radmin).
+    private List<string> GetLocalAddresses()
+    {
+        if (localAddresses != null)
+            return localAddresses;
+
+        localAddresses = new List<string>();
+
+        foreach (NetworkInterface adapter in NetworkInterface.GetAllNetworkInterfaces())
+        {
+            if (adapter.OperationalStatus != OperationalStatus.Up ||
+                adapter.NetworkInterfaceType == NetworkInterfaceType.Loopback)
+            {
+                continue;
+            }
+
+            foreach (UnicastIPAddressInformation address in adapter.GetIPProperties().UnicastAddresses)
+            {
+                if (address.Address.AddressFamily == AddressFamily.InterNetwork)
+                {
+                    localAddresses.Add(address.Address + "  (" + adapter.Name + ")");
+                }
+            }
+        }
+
+        return localAddresses;
     }
 
     private UnityTransport GetTransport(NetworkManager networkManager)
