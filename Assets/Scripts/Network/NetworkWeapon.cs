@@ -6,38 +6,133 @@ using UnityEngine;
 // beslist of het schot raak is en deelt de damage uit.
 public class NetworkWeapon : NetworkBehaviour
 {
+    [Header("Controle op de host")]
+    // Hoe ver het schot mag beginnen van waar de host de speler ziet.
+    // Ruim, want de host ziet de speler een paar honderd ms later.
+    [SerializeField] private float maxOriginOffset = 3f;
+
+    // Zoveel schoten mogen tegelijk binnenkomen (netwerk-jitter bundelt soms pakketjes).
+    [SerializeField] private float maxShotBurst = 3f;
+
+    // Voor het stats-overlay op de host.
+    public static int RejectedShots { get; private set; }
+
+    // Welke kit en welk wapen de eigenaar vasthoudt, zodat andere spelers
+    // het juiste wapen in de handen van de soldaat zien.
+    private readonly NetworkVariable<int> kitIndex = new NetworkVariable<int>(
+        -1,
+        NetworkVariableReadPermission.Everyone,
+        NetworkVariableWritePermission.Owner
+    );
+
+    private readonly NetworkVariable<int> slotIndex = new NetworkVariable<int>(
+        0,
+        NetworkVariableReadPermission.Everyone,
+        NetworkVariableWritePermission.Owner
+    );
+
     private WeaponManager weaponManager;
+    private NetworkPlayer networkPlayer;
+    private Health health;
+
+    // Alleen op de host: fire rate bijhouden per speler.
+    private float shotTokens;
+    private float lastTokenTime;
 
     private void Awake()
     {
         weaponManager = GetComponentInChildren<WeaponManager>();
+        networkPlayer = GetComponent<NetworkPlayer>();
+        health = GetComponent<Health>();
     }
 
+    public override void OnNetworkSpawn()
+    {
+        shotTokens = maxShotBurst;
+        lastTokenTime = Time.time;
+
+        if (IsServer && IsHost && !NetworkStatsOverlay.ExtraLines.Contains(RejectedLine))
+        {
+            NetworkStatsOverlay.ExtraLines.Add(RejectedLine);
+        }
+
+        if (!IsOwner)
+        {
+            kitIndex.OnValueChanged += OnLoadoutChanged;
+            slotIndex.OnValueChanged += OnLoadoutChanged;
+            ShowRemoteLoadout();
+        }
+    }
+
+    public override void OnNetworkDespawn()
+    {
+        kitIndex.OnValueChanged -= OnLoadoutChanged;
+        slotIndex.OnValueChanged -= OnLoadoutChanged;
+    }
+
+    private static string RejectedLine()
+    {
+        return RejectedShots > 0 ? "Geweigerde schoten: " + RejectedShots : null;
+    }
+
+    private void Update()
+    {
+        if (!IsSpawned || !IsOwner)
+            return;
+
+        int kit = KitRegistry.IndexOf(weaponManager.ActiveKit);
+
+        if (kitIndex.Value != kit)
+            kitIndex.Value = kit;
+
+        if (slotIndex.Value != weaponManager.CurrentSlotIndex)
+            slotIndex.Value = weaponManager.CurrentSlotIndex;
+    }
+
+    private void OnLoadoutChanged(int previous, int current)
+    {
+        ShowRemoteLoadout();
+    }
+
+    private void ShowRemoteLoadout()
+    {
+        KitData kit = KitRegistry.Get(kitIndex.Value);
+
+        if (kit == null)
+            return;
+
+        weaponManager.ShowLoadout(kit, slotIndex.Value);
+        networkPlayer.AttachRemoteWeapon();
+    }
+
+    // De client stuurt alleen waar hij schiet en met welk wapen.
+    // Damage, range en fire rate zoekt de host zelf op.
     public void RequestShot(
         Vector3 origin,
         Vector3 direction,
-        float damage,
-        float range)
+        KitData kit,
+        int slot)
     {
-        ShootServerRpc(origin, direction, damage, range);
+        ShootServerRpc(origin, direction, KitRegistry.IndexOf(kit), slot);
     }
 
     // Draait alleen op de host.
-    // Let op: damage en range komen nu van de client, dus een
-    // valsspeler zou die kunnen aanpassen. Voor het prototype prima.
     [Rpc(SendTo.Server)]
     private void ShootServerRpc(
         Vector3 origin,
         Vector3 direction,
-        float damage,
-        float range)
+        int kit,
+        int slot)
     {
-        direction.Normalize();
+        WeaponData weapon = KitRegistry.GetWeapon(kit, slot);
 
-        Vector3 endPoint = origin + direction * range;
+        if (!ValidateShot(weapon, origin, ref direction))
+            return;
+
+        Vector3 endPoint = origin + direction * weapon.range;
 
         RaycastHit[] hits =
-            Physics.RaycastAll(origin, direction, range);
+            Physics.RaycastAll(origin, direction, weapon.range);
 
         System.Array.Sort(
             hits,
@@ -53,21 +148,21 @@ public class NetworkWeapon : NetworkBehaviour
 
             endPoint = hit.point;
 
-            Health health =
+            Health target =
                 hit.collider.GetComponentInParent<Health>();
 
-            if (health != null)
+            if (target != null)
             {
-                bool wasAlive = !health.IsDead;
+                bool wasAlive = !target.IsDead;
 
-                health.TakeDamage(damage);
+                target.TakeDamage(weapon.damage);
 
                 if (wasAlive)
                 {
                     HitConfirmedRpc();
                 }
 
-                if (wasAlive && health.IsDead)
+                if (wasAlive && target.IsDead)
                 {
                     KillConfirmedRpc();
                 }
@@ -77,6 +172,45 @@ public class NetworkWeapon : NetworkBehaviour
         }
 
         ShowShotRpc(endPoint);
+    }
+
+    // Weigert schoten die niet kunnen kloppen: onbekend wapen, dood,
+    // vanaf een andere plek dan de speler, of sneller dan de fire rate.
+    private bool ValidateShot(WeaponData weapon, Vector3 origin, ref Vector3 direction)
+    {
+        if (weapon == null)
+            return Reject("onbekend wapen");
+
+        if (health != null && health.IsDead)
+            return Reject("schutter is dood");
+
+        if (direction.sqrMagnitude < 0.0001f)
+            return Reject("geen richting");
+
+        direction.Normalize();
+
+        Vector3 eye = transform.position + Vector3.up * networkPlayer.PlayerMovement.StandingHeight * 0.8f;
+
+        if (Vector3.Distance(origin, eye) > maxOriginOffset)
+            return Reject("schot van te ver weg");
+
+        // Token bucket: vult bij met de fire rate van het wapen.
+        float now = Time.time;
+        shotTokens = Mathf.Min(maxShotBurst, shotTokens + (now - lastTokenTime) * weapon.fireRate);
+        lastTokenTime = now;
+
+        if (shotTokens < 1f)
+            return Reject("sneller dan de fire rate");
+
+        shotTokens -= 1f;
+        return true;
+    }
+
+    private bool Reject(string reason)
+    {
+        RejectedShots++;
+        Debug.LogWarning("Schot van client " + OwnerClientId + " geweigerd: " + reason);
+        return false;
     }
 
     // Hitmarker: de host bevestigt dat je raak schoot.

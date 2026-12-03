@@ -115,13 +115,19 @@ public class NetworkPlayer : NetworkBehaviour
             audioListener.enabled = false;
         }
 
-        if (soldier != null && weaponManager.WeaponModelParent != null)
-        {
-            soldier.AttachWeapon(
-                weaponManager.WeaponModelParent.parent,
-                weaponManager.CurrentModel
-            );
-        }
+        AttachRemoteWeapon();
+    }
+
+    // Het wapen in de handen van de soldaat zetten (opnieuw bij een andere kit of wapenwissel).
+    public void AttachRemoteWeapon()
+    {
+        if (IsOwner || soldier == null || weaponManager.WeaponModelParent == null)
+            return;
+
+        soldier.AttachWeapon(
+            weaponManager.WeaponModelParent.parent,
+            weaponManager.CurrentModel
+        );
     }
 
     private void Update()

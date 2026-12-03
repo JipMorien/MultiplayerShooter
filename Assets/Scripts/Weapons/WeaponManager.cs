@@ -39,6 +39,12 @@ public class WeaponManager : MonoBehaviour
     public Transform WeaponModelParent => weaponModelParent;
     public GameObject CurrentModel => currentSlot != null ? currentSlot.model : null;
 
+    // Voor NetworkWeapon: welke kit en welk wapen je vasthoudt.
+    public KitData ActiveKit => activeKit;
+    public int CurrentSlotIndex => currentSlotIndex;
+
+    private int currentSlotIndex;
+
     public int CurrentAmmo => currentAmmo;
     public int ReserveAmmo => reserveAmmo;
 
@@ -85,6 +91,21 @@ public class WeaponManager : MonoBehaviour
         }
 
         ApplyKit(activeKit);
+    }
+
+    // Bij andere spelers: het wapen tonen dat de eigenaar vasthoudt.
+    public void ShowLoadout(KitData kit, int slot)
+    {
+        if (kit != activeKit)
+        {
+            activeKit = kit;
+            ApplyKit(kit);
+        }
+
+        if (slot != currentSlotIndex)
+        {
+            EquipWeapon(slot);
+        }
     }
 
     private void ApplyKit(KitData kit)
@@ -167,6 +188,7 @@ public class WeaponManager : MonoBehaviour
         }
 
         currentSlot = newSlot;
+        currentSlotIndex = index;
         weaponData = currentSlot.data;
 
         currentAmmo = currentSlot.currentAmmo;
@@ -296,12 +318,13 @@ public class WeaponManager : MonoBehaviour
             endPoint = hit.point;
         }
 
-        // De host beslist of het schot raak is.
+        // De host beslist of het schot raak is, en zoekt zelf
+        // de damage en range van dit wapen op.
         networkWeapon.RequestShot(
             ray.origin,
             ray.direction,
-            weaponData.damage,
-            weaponData.range
+            activeKit,
+            currentSlotIndex
         );
 
         PlayShotEffects(endPoint);
