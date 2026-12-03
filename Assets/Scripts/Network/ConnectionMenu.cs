@@ -7,22 +7,25 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 
-// Simpel menu om te hosten of te joinen. Zit naast de NetworkManager.
-// Later vervangen door het echte lobbyscherm.
+// Connection logic: hosting, joining, leaving and what happens on a disconnect.
+// Sits next to the NetworkManager. The screens themselves are MainMenu and InGameMenu.
+// Also adds all the UI that builds itself, so the scene doesn't need changes.
 public class ConnectionMenu : MonoBehaviour
 {
+    public static ConnectionMenu Instance { get; private set; }
+
     [SerializeField] private string address = "127.0.0.1";
     [SerializeField] private ushort port = 7777;
 
-    // Hoe lang meldingen als "speler 2 is weggegaan" in beeld blijven.
+    // How long notices like "player 2 left" stay on screen.
     [SerializeField] private float noticeDuration = 4f;
 
-    // Blijven bewaard als de scene opnieuw geladen wordt na een disconnect.
+    // Kept when the scene reloads after a disconnect.
     private static string lastAddress;
     private static string menuMessage;
 
     private const string PlayerNameKey = "PlayerName";
-    private string playerName = "";
+    private const string AddressKey = "LastHostAddress";
 
     private NetworkManager networkManager;
     private bool wasConnected;
@@ -31,49 +34,56 @@ public class ConnectionMenu : MonoBehaviour
 
     private readonly List<string> notices = new List<string>();
     private readonly List<float> noticeTimes = new List<float>();
+    private GUIStyle noticeStyle;
+
+    // --------------------
+    // For the menus
+    // --------------------
+
+    public string Address { get => address; set => address = value; }
+    public string PlayerName { get; set; } = "";
+    public ushort Port => port;
+
+    // Message after a disconnect or failed join, for the main menu.
+    public static string MenuMessage => menuMessage;
+    public static void ClearMenuMessage() => menuMessage = null;
+
+    public bool IsInGame =>
+        networkManager != null &&
+        networkManager.IsListening &&
+        (networkManager.IsServer || networkManager.IsConnectedClient);
+
+    public bool IsConnecting =>
+        networkManager != null &&
+        networkManager.IsClient &&
+        !networkManager.IsServer &&
+        !networkManager.IsConnectedClient;
+
+    public bool IsHost => networkManager != null && networkManager.IsServer;
 
     private void Awake()
     {
-        // Anders pauzeert een build als je alt-tabt, en als de host dat doet
-        // bevriest het spel voor iedereen.
+        Instance = this;
+
+        // Otherwise a build pauses when you alt-tab, and if the host does that
+        // the game freezes for everyone.
         Application.runInBackground = true;
 
-        if (!string.IsNullOrEmpty(lastAddress))
-        {
-            address = lastAddress;
-        }
+        GameSettings.Load();
 
-        playerName = PlayerPrefs.GetString(PlayerNameKey, "");
+        address = !string.IsNullOrEmpty(lastAddress)
+            ? lastAddress
+            : PlayerPrefs.GetString(AddressKey, address);
 
-        // Naamlabels boven andere spelers.
-        if (GetComponent<NameTags>() == null)
-        {
-            gameObject.AddComponent<NameTags>();
-        }
+        PlayerName = PlayerPrefs.GetString(PlayerNameKey, "");
 
-        // Stats-overlay (F3) en CSV-opname (F5), zonder dat de scene aangepast hoeft.
-        if (GetComponent<NetworkStatsOverlay>() == null)
-        {
-            gameObject.AddComponent<NetworkStatsOverlay>();
-        }
-
-        // Scoreboard (Tab).
-        if (GetComponent<Scoreboard>() == null)
-        {
-            gameObject.AddComponent<Scoreboard>();
-        }
-
-        // Timer en eindscherm van de match.
-        if (GetComponent<MatchHud>() == null)
-        {
-            gameObject.AddComponent<MatchHud>();
-        }
-
-        // Kill feed rechtsboven.
-        if (GetComponent<KillFeed>() == null)
-        {
-            gameObject.AddComponent<KillFeed>();
-        }
+        AddIfMissing<MainMenu>();
+        AddIfMissing<InGameMenu>();
+        AddIfMissing<NameTags>();
+        AddIfMissing<NetworkStatsOverlay>();
+        AddIfMissing<Scoreboard>();
+        AddIfMissing<MatchHud>();
+        AddIfMissing<KillFeed>();
 
         if (!NetworkStatsOverlay.ExtraLines.Contains(LagCompensation.StatusLine))
         {
@@ -83,6 +93,14 @@ public class ConnectionMenu : MonoBehaviour
         if (!NetworkStatsOverlay.ExtraLines.Contains(LagSimulator.StatusLine))
         {
             NetworkStatsOverlay.ExtraLines.Add(LagSimulator.StatusLine);
+        }
+    }
+
+    private void AddIfMissing<T>() where T : Component
+    {
+        if (GetComponent<T>() == null)
+        {
+            gameObject.AddComponent<T>();
         }
     }
 
@@ -100,6 +118,9 @@ public class ConnectionMenu : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (Instance == this)
+            Instance = null;
+
         if (networkManager == null)
             return;
 
@@ -110,17 +131,17 @@ public class ConnectionMenu : MonoBehaviour
 
     private void Update()
     {
-        // F4: lag compensation aan/uit. De host doet de hit-controle, dus alleen daar.
+        // F4: lag compensation on/off. The host does the hit checks, so only there.
         if (Keyboard.current != null &&
             Keyboard.current.f4Key.wasPressedThisFrame &&
             networkManager != null &&
             networkManager.IsServer)
         {
             LagCompensation.Enabled = !LagCompensation.Enabled;
-            Debug.Log("Lag compensation: " + (LagCompensation.Enabled ? "aan" : "uit"));
+            Debug.Log("Lag compensation: " + (LagCompensation.Enabled ? "on" : "off"));
         }
 
-        // Oude meldingen weghalen.
+        // Remove old notices.
         for (int i = notices.Count - 1; i >= 0; i--)
         {
             if (Time.unscaledTime > noticeTimes[i])
@@ -132,7 +153,58 @@ public class ConnectionMenu : MonoBehaviour
     }
 
     // --------------------
-    // Verbinding
+    // Hosting, joining, leaving
+    // --------------------
+
+    public void Host()
+    {
+        if (networkManager == null || networkManager.IsListening)
+            return;
+
+        menuMessage = null;
+        SaveName();
+        LagSimulator.Apply();
+
+        // Listen on all network adapters so other PCs can join.
+        GetTransport().SetConnectionData("127.0.0.1", port, "0.0.0.0");
+
+        networkManager.StartHost();
+    }
+
+    public void Join()
+    {
+        if (networkManager == null || networkManager.IsListening)
+            return;
+
+        menuMessage = null;
+        address = address.Trim();
+        lastAddress = address;
+        PlayerPrefs.SetString(AddressKey, address);
+        SaveName();
+        LagSimulator.Apply();
+
+        GetTransport().SetConnectionData(address, port);
+
+        networkManager.StartClient();
+    }
+
+    // Back to the main menu (also cancels a connection attempt).
+    public void Leave()
+    {
+        ReturnToMenu();
+    }
+
+    // The name is saved for the next time you open the game.
+    private void SaveName()
+    {
+        PlayerName = (PlayerName ?? "").Trim();
+        NetworkPlayer.LocalName = PlayerName;
+        PlayerPrefs.SetString(PlayerNameKey, PlayerName);
+        PlayerPrefs.Save();
+    }
+
+    // --------------------
+    // Connection
     // --------------------
 
     private void OnClientConnected(ulong clientId)
@@ -141,26 +213,24 @@ public class ConnectionMenu : MonoBehaviour
         {
             wasConnected = true;
         }
-        else if (networkManager.IsServer)
-        {
-            AddNotice("Speler " + clientId + " is gejoind");
-        }
+
+        // The join notice comes once the name has arrived (NetworkPlayer.SetNameRpc).
     }
 
     private void OnClientDisconnected(ulong clientId)
     {
-        // Op de host: iemand anders is weggegaan. Netcode ruimt zijn speler zelf op.
+        // On the host: someone else left. Netcode cleans up their player itself.
         if (networkManager.IsServer && clientId != NetworkManager.ServerClientId)
         {
-            AddNotice(NameOf(clientId) + " heeft het spel verlaten");
+            AddNotice(NameOf(clientId) + " left the game");
             return;
         }
 
-        // Op de client: de reden bewaren voordat Netcode afsluit.
+        // On the client: store the reason before Netcode shuts down.
         disconnectReason = networkManager.DisconnectReason;
     }
 
-    // Gaat af als deze pc stopt met hosten of de verbinding kwijt is.
+    // Fires when this PC stops hosting or loses the connection.
     private void OnClientStopped(bool wasHost)
     {
         if (returningToMenu)
@@ -168,29 +238,32 @@ public class ConnectionMenu : MonoBehaviour
 
         if (wasHost)
         {
-            menuMessage = "Je bent gestopt met hosten.";
+            menuMessage = "You stopped hosting.";
         }
         else if (!wasConnected)
         {
             menuMessage =
-                "Kon niet verbinden met " + address + ":" + port + ".\n" +
-                "Klopt het IP, host de ander al, en laat de firewall het spel door?";
+                "Could not connect to " + address + ":" + port + ".\n" +
+                "Is the IP correct, is the other player hosting, and does the firewall allow the game?";
         }
         else
         {
             menuMessage = string.IsNullOrEmpty(disconnectReason)
-                ? "De verbinding met de host is verbroken."
-                : "Verbinding verbroken: " + disconnectReason;
+                ? "The connection to the host was lost."
+                : "Disconnected: " + disconnectReason;
         }
 
         ReturnToMenu();
     }
 
-    // De scene opnieuw laden is de simpelste manier om alles netjes te resetten
-    // (HUD, camera, spelers). De NetworkManager overleeft een scene load, dus die
-    // eerst weggooien, anders staan er straks twee.
+    // Reloading the scene is the simplest way to reset everything cleanly
+    // (HUD, camera, players). The NetworkManager survives a scene load, so
+    // destroy it first, otherwise there will be two.
     private void ReturnToMenu()
     {
+        if (returningToMenu)
+            return;
+
         returningToMenu = true;
 
         if (networkManager != null && networkManager.IsListening)
@@ -209,7 +282,7 @@ public class ConnectionMenu : MonoBehaviour
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }
 
-    // Naam van een speler die (nog) in het spel is, anders zijn nummer.
+    // Name of a player who is (still) in the game, otherwise their number.
     private static string NameOf(ulong clientId)
     {
         foreach (NetworkPlayer player in NetworkPlayer.All)
@@ -221,142 +294,50 @@ public class ConnectionMenu : MonoBehaviour
         if (NetworkPlayer.LastKnownNames.TryGetValue(clientId, out string name))
             return name;
 
-        return "Speler " + clientId;
+        return "Player " + clientId;
     }
 
-    // De naam blijft bewaard voor de volgende keer dat je het spel opent.
-    private void SaveName()
-    {
-        playerName = playerName.Trim();
-        NetworkPlayer.LocalName = playerName;
-        PlayerPrefs.SetString(PlayerNameKey, playerName);
-        PlayerPrefs.Save();
-    }
-
-    private void AddNotice(string text)
+    public void AddNotice(string text)
     {
         Debug.Log(text);
         notices.Add(text);
         noticeTimes.Add(Time.unscaledTime + noticeDuration);
     }
 
-    // --------------------
-    // Menu
-    // --------------------
-
+    // Notices top left, only while playing.
     private void OnGUI()
     {
-        if (networkManager == null)
+        if (notices.Count == 0 || !IsInGame)
             return;
 
-        // Groter maken op hoge resoluties.
+        if (noticeStyle == null)
+        {
+            noticeStyle = new GUIStyle(GUI.skin.box) { fontSize = 13, alignment = TextAnchor.MiddleLeft };
+            noticeStyle.padding = new RectOffset(10, 10, 6, 6);
+        }
+
         float scale = Screen.height / 540f;
         GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
 
-        GUILayout.BeginArea(new Rect(10f, 10f, 320f, 400f));
-
-        if (networkManager.IsServer)
-        {
-            GUILayout.Label("Host op poort " + port);
-
-            // Zodat de host weet welk IP hij aan vrienden moet geven.
-            foreach (string ip in GetLocalAddresses())
-            {
-                GUILayout.Label("Deel: " + ip);
-            }
-
-            DrawLeaveButton("Stop met hosten");
-        }
-        else if (networkManager.IsClient)
-        {
-            GUILayout.Label(
-                networkManager.IsConnectedClient
-                    ? "Verbonden met " + address
-                    : "Verbinden met " + address + "..."
-            );
-
-            DrawLeaveButton(networkManager.IsConnectedClient ? "Verlaten" : "Annuleren");
-        }
-        else
-        {
-            if (!string.IsNullOrEmpty(menuMessage))
-            {
-                GUILayout.Box(menuMessage);
-            }
-
-            GUILayout.Label("Listen server prototype");
-
-            GUILayout.Label("Naam:");
-            playerName = GUILayout.TextField(playerName, NetworkPlayer.MaxNameLength);
-
-            GUILayout.Label("Host IP:");
-            address = GUILayout.TextField(address);
-
-            // Slechte verbinding nabootsen, om te meten op een lokaal netwerk.
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("Lag simulator:", GUILayout.Width(95f));
-
-            if (GUILayout.Button("<", GUILayout.Width(25f)))
-                LagSimulator.SetPreset(LagSimulator.PresetIndex - 1);
-
-            GUILayout.Label(LagSimulator.Current.Name, GUILayout.Width(150f));
-
-            if (GUILayout.Button(">", GUILayout.Width(25f)))
-                LagSimulator.SetPreset(LagSimulator.PresetIndex + 1);
-
-            GUILayout.EndHorizontal();
-
-            if (GUILayout.Button("Host"))
-            {
-                menuMessage = null;
-                SaveName();
-                LagSimulator.Apply();
-
-                // Luister op alle netwerkkaarten zodat andere pc's kunnen joinen.
-                GetTransport()
-                    .SetConnectionData("127.0.0.1", port, "0.0.0.0");
-
-                networkManager.StartHost();
-            }
-
-            if (GUILayout.Button("Join"))
-            {
-                menuMessage = null;
-                lastAddress = address;
-                SaveName();
-                LagSimulator.Apply();
-
-                GetTransport()
-                    .SetConnectionData(address, port);
-
-                networkManager.StartClient();
-            }
-        }
+        GUILayout.BeginArea(new Rect(10f, 10f, 320f, 200f));
 
         foreach (string notice in notices)
         {
-            GUILayout.Box(notice);
+            GUILayout.Label(notice, noticeStyle);
         }
 
         GUILayout.EndArea();
     }
 
-    // Alleen zichtbaar als de muis vrij is (pauzemenu open of nog aan het verbinden).
-    private void DrawLeaveButton(string label)
-    {
-        if (Cursor.lockState == CursorLockMode.Locked)
-            return;
-
-        if (GUILayout.Button(label, GUILayout.Width(140f)))
-        {
-            ReturnToMenu();
-        }
-    }
+    // --------------------
+    // Network
+    // --------------------
 
     private List<string> localAddresses;
 
-    // IPv4-adressen van alle actieve netwerkkaarten (Wi-Fi, ethernet, Tailscale/Radmin).
-    private List<string> GetLocalAddresses()
+    // IPv4 addresses of all active network adapters, so the host knows
+    // which IP to give to friends.
+    public List<string> GetLocalAddresses()
     {
         if (localAddresses != null)
             return localAddresses;
@@ -371,11 +352,11 @@ public class ConnectionMenu : MonoBehaviour
                 continue;
             }
 
-            foreach (UnicastIPAddressInformation address in adapter.GetIPProperties().UnicastAddresses)
+            foreach (UnicastIPAddressInformation info in adapter.GetIPProperties().UnicastAddresses)
             {
-                if (address.Address.AddressFamily == AddressFamily.InterNetwork)
+                if (info.Address.AddressFamily == AddressFamily.InterNetwork)
                 {
-                    localAddresses.Add(address.Address + "  (" + adapter.Name + ")");
+                    localAddresses.Add(info.Address + "  (" + adapter.Name + ")");
                 }
             }
         }

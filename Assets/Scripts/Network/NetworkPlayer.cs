@@ -4,9 +4,9 @@ using Unity.Netcode;
 using Unity.Netcode.Components;
 using UnityEngine;
 
-// Zit op de root van de Player prefab.
-// Zorgt ervoor dat je alleen je eigen speler bestuurt en dat
-// andere spelers alleen gevolgd worden via het netwerk.
+// Sits on the root of the Player prefab.
+// Makes sure you only control your own player and that
+// other players are only followed over the network.
 public class NetworkPlayer : NetworkBehaviour
 {
     private PlayerMovement playerMovement;
@@ -20,21 +20,21 @@ public class NetworkPlayer : NetworkBehaviour
     private NetworkTransform networkTransform;
     private SoldierLook soldier;
 
-    // Index in SoldierLook.Palette, bepaald door de host.
+    // Index into SoldierLook.Palette, chosen by the host.
     private readonly NetworkVariable<int> skinColor = new NetworkVariable<int>();
 
-    // Hoe ver de eigenaar omhoog/omlaag kijkt. Links/rechts zit al in de rotatie
-    // van de speler zelf (ClientNetworkTransform).
+    // How far the owner looks up/down. Left/right is already in the rotation
+    // of the player itself (ClientNetworkTransform).
     private readonly NetworkVariable<float> lookPitch = new NetworkVariable<float>(
         0f,
         NetworkVariableReadPermission.Everyone,
         NetworkVariableWritePermission.Owner
     );
 
-    // Pas versturen als de hoek echt veranderd is, scheelt netwerkverkeer.
+    // Only send when the angle really changed, saves network traffic.
     private const float PitchSendThreshold = 1f;
 
-    // De eigenaar bepaalt of hij hurkt; iedereen ziet het en de host past de hitbox aan.
+    // The owner decides whether they crouch; everyone sees it and the host adjusts the hitbox.
     private readonly NetworkVariable<bool> crouching = new NetworkVariable<bool>(
         false,
         NetworkVariableReadPermission.Everyone,
@@ -42,7 +42,7 @@ public class NetworkPlayer : NetworkBehaviour
     );
 
     // --------------------
-    // Lag compensation: positie-geschiedenis, alleen op de host
+    // Lag compensation: position history, host only
     // --------------------
 
     private struct Pose
@@ -53,7 +53,7 @@ public class NetworkPlayer : NetworkBehaviour
         public float Height;
     }
 
-    // 64 standen op 60 per seconde = ruim 1 seconde terug.
+    // 64 samples at 60 per second = just over 1 second back.
     private const int HistorySize = 64;
     private const double RecordInterval = 1.0 / 60.0;
 
@@ -62,19 +62,19 @@ public class NetworkPlayer : NetworkBehaviour
     private int historyCount;
     private Pose savedPose;
 
-    // Aantal spelers in het spel, voor het stats-overlay.
+    // Number of players in the game, for the stats overlay.
     public static int SpawnedCount { get; private set; }
 
-    // Alle spelers in het spel, voor het scoreboard.
+    // All players in the game, for the scoreboard.
     public static readonly List<NetworkPlayer> All = new List<NetworkPlayer>();
 
     // --------------------
-    // Match: eerste tot X kills of tot de tijd op is, dan een winnaar en een nieuwe ronde.
-    // Bij een listen server bestaat de speler van de host zolang het spel bestaat,
-    // dus de match-stand staat op die speler (geen extra object in de scene nodig).
+    // Match: first to X kills or until time runs out, then a winner and a new round.
+    // On a listen server the host's player exists as long as the game does,
+    // so the match state lives on that player (no extra object needed in the scene).
     // --------------------
 
-    [Header("Match (alleen de waarden op de host tellen)")]
+    [Header("Match (only the host's values count)")]
     [SerializeField] private int killsToWin = 15;
     [SerializeField] private float matchLength = 300f;
     [SerializeField] private float endScreenTime = 8f;
@@ -85,7 +85,7 @@ public class NetworkPlayer : NetworkBehaviour
     private readonly NetworkVariable<FixedString32Bytes> winnerName = new NetworkVariable<FixedString32Bytes>();
     private readonly NetworkVariable<int> matchKillsToWin = new NetworkVariable<int>();
 
-    // De speler van de host, waar de match-stand op staat.
+    // The host's player, which holds the match state.
     public static NetworkPlayer Host
     {
         get
@@ -116,7 +116,7 @@ public class NetworkPlayer : NetworkBehaviour
         winnerName.Value = default;
     }
 
-    // Alleen op de host, elke frame.
+    // Host only, every frame.
     private void UpdateMatch()
     {
         double now = NetworkManager.ServerTime.Time;
@@ -150,14 +150,14 @@ public class NetworkPlayer : NetworkBehaviour
             return;
 
         FixedString32Bytes winner = default;
-        winner.CopyFromTruncated(best != null && best.Kills > 0 ? best.DisplayName : "Niemand");
+        winner.CopyFromTruncated(best != null && best.Kills > 0 ? best.DisplayName : "Nobody");
 
         winnerName.Value = winner;
         matchOver.Value = true;
         restartTime.Value = now + endScreenTime;
     }
 
-    // Scores op nul, iedereen naar een spawnpoint met volle health en ammo.
+    // Reset scores, everyone to a spawnpoint with full health and ammo.
     private void RestartMatch()
     {
         foreach (NetworkPlayer player in All)
@@ -175,7 +175,7 @@ public class NetworkPlayer : NetworkBehaviour
         StartMatch();
     }
 
-    // De eigenaar verplaatst zichzelf (ClientNetworkTransform) en krijgt een volle kit.
+    // The owner moves itself (ClientNetworkTransform) and gets a full kit.
     [Rpc(SendTo.Owner)]
     private void NewRoundRpc()
     {
@@ -188,7 +188,7 @@ public class NetworkPlayer : NetworkBehaviour
     }
 
     // --------------------
-    // Spawnbescherming: even onkwetsbaar na (re)spawnen, tot je schiet of de tijd om is
+    // Spawn protection: briefly invulnerable after (re)spawning, until you shoot or time runs out
     // --------------------
 
     [SerializeField] private float spawnProtectionTime = 2f;
@@ -198,7 +198,7 @@ public class NetworkPlayer : NetworkBehaviour
 
     public bool IsSpawnProtected => spawnProtected.Value;
 
-    // Alleen op de host.
+    // Host only.
     private void StartSpawnProtection()
     {
         protectedUntil = Time.time + spawnProtectionTime;
@@ -213,35 +213,35 @@ public class NetworkPlayer : NetworkBehaviour
 
     private void OnSpawnProtectedChanged(bool previous, bool current)
     {
-        // Je eigen soldaat zie je niet, dus alleen bij anderen knipperen.
+        // You can't see your own soldier, so only flicker for others.
         if (soldier != null && !IsOwner)
             soldier.SetFlicker(current);
     }
 
-    // Naam per client, ook nadat de speler weg is (voor "X heeft het spel verlaten").
+    // Name per client, even after the player is gone (for "X left the game").
     public static readonly Dictionary<ulong, string> LastKnownNames = new Dictionary<ulong, string>();
 
     // --------------------
-    // Score: alleen de host past dit aan
+    // Score: only the host changes this
     // --------------------
 
     private readonly NetworkVariable<int> kills = new NetworkVariable<int>();
     private readonly NetworkVariable<int> deaths = new NetworkVariable<int>();
 
-    // De host meet de ping van elke client en deelt die met iedereen.
+    // The host measures every client's ping and shares it with everyone.
     private readonly NetworkVariable<int> pingMs = new NetworkVariable<int>();
     private float nextPingUpdate;
 
-    // Naam uit het menu. De eigenaar stuurt hem, de host controleert hem en deelt hem.
+    // Name from the menu. The owner sends it, the host checks it and shares it.
     private readonly NetworkVariable<FixedString32Bytes> playerName =
         new NetworkVariable<FixedString32Bytes>();
 
     public const int MaxNameLength = 16;
 
-    // Wat de speler in het menu heeft ingevuld (wordt bij Host/Join gezet).
+    // What the player entered in the menu (set on Host/Join).
     public static string LocalName = "";
 
-    // Je eigen speler, voor o.a. de naamlabels.
+    // Your own player, e.g. for the name tags.
     public static NetworkPlayer Local { get; private set; }
 
     public int Kills => kills.Value;
@@ -252,14 +252,14 @@ public class NetworkPlayer : NetworkBehaviour
     public float Height => controller.height;
 
     public string DisplayName =>
-        playerName.Value.Length > 0 ? playerName.Value.ToString() : "Speler " + OwnerClientId;
+        playerName.Value.Length > 0 ? playerName.Value.ToString() : "Player " + OwnerClientId;
 
     [Rpc(SendTo.Server)]
     private void SetNameRpc(string requested)
     {
         string name = CleanName(requested);
 
-        // Twee keer dezelfde naam: nummer erachter, anders weet niemand wie wie is.
+        // Same name twice: add a number, otherwise nobody knows who is who.
         foreach (NetworkPlayer other in All)
         {
             if (other != this && other.DisplayName == name)
@@ -272,13 +272,19 @@ public class NetworkPlayer : NetworkBehaviour
         FixedString32Bytes value = default;
         value.CopyFromTruncated(name);
         playerName.Value = value;
+
+        // The host sees who joins (not itself).
+        if (!IsOwner && ConnectionMenu.Instance != null)
+        {
+            ConnectionMenu.Instance.AddNotice(DisplayName + " joined");
+        }
     }
 
-    // Geen lege, superlange of rare namen (alleen zichtbare tekens).
+    // No empty, very long or weird names (visible characters only).
     private string CleanName(string requested)
     {
         if (string.IsNullOrWhiteSpace(requested))
-            return "Speler " + OwnerClientId;
+            return "Player " + OwnerClientId;
 
         System.Text.StringBuilder clean = new System.Text.StringBuilder();
 
@@ -291,7 +297,7 @@ public class NetworkPlayer : NetworkBehaviour
                 break;
         }
 
-        return clean.Length > 0 ? clean.ToString() : "Speler " + OwnerClientId;
+        return clean.Length > 0 ? clean.ToString() : "Player " + OwnerClientId;
     }
 
     public void AddKill()
@@ -345,7 +351,7 @@ public class NetworkPlayer : NetworkBehaviour
             LagCompensation.Register(this);
             StartSpawnProtection();
 
-            // De host start de eerste match zodra zijn eigen speler er is.
+            // The host starts the first match as soon as its own player exists.
             if (IsOwner)
             {
                 StartMatch();
@@ -357,7 +363,7 @@ public class NetworkPlayer : NetworkBehaviour
 
         health.DeathStateChanged += OnDeathStateChanged;
 
-        // De host deelt de kleuren uit, zodat iedereen dezelfde kleur ziet.
+        // The host hands out the colours, so everyone sees the same colour.
         if (IsServer)
         {
             skinColor.Value = (int)(OwnerClientId % (ulong)SoldierLook.Palette.Length);
@@ -382,7 +388,7 @@ public class NetworkPlayer : NetworkBehaviour
                 soldier.SetFirstPerson();
             }
 
-            // Eigen speler: naar een spawnpoint en de HUD/menu's koppelen.
+            // Own player: move to a spawnpoint and hook up the HUD/menus.
             MoveToRandomSpawn(false);
 
             if (LocalPlayerBinder.Instance != null)
@@ -393,8 +399,8 @@ public class NetworkPlayer : NetworkBehaviour
             return;
         }
 
-        // Andere spelers: geen input, camera of geluid luisteren.
-        // Hun positie komt binnen via de ClientNetworkTransform.
+        // Other players: no input, camera or audio listener.
+        // Their position comes in through the ClientNetworkTransform.
         playerMovement.enabled = false;
         playerLook.enabled = false;
         weaponManager.enabled = false;
@@ -409,7 +415,7 @@ public class NetworkPlayer : NetworkBehaviour
         AttachRemoteWeapon();
     }
 
-    // Het wapen in de handen van de soldaat zetten (opnieuw bij een andere kit of wapenwissel).
+    // Put the weapon in the soldier's hands (again after a kit or weapon change).
     public void AttachRemoteWeapon()
     {
         if (IsOwner || soldier == null || weaponManager.WeaponModelParent == null)
@@ -461,7 +467,7 @@ public class NetworkPlayer : NetworkBehaviour
         }
     }
 
-    // De host zelf heeft geen ping; voor clients vraagt de host het aan de transport.
+    // The host itself has no ping; for clients the host asks the transport.
     private void UpdatePing()
     {
         int ping = 0;
@@ -476,7 +482,7 @@ public class NetworkPlayer : NetworkBehaviour
             pingMs.Value = ping;
     }
 
-    // De host onthoudt waar elke speler stond, voor lag compensation.
+    // The host remembers where every player stood, for lag compensation.
     private void LateUpdate()
     {
         if (!IsSpawned || !IsServer)
@@ -504,13 +510,13 @@ public class NetworkPlayer : NetworkBehaviour
         };
     }
 
-    // Zet de hitbox op de stand van het gegeven tijdstip (tussen twee opnames in).
+    // Puts the hitbox in its pose at the given time (between two samples).
     public bool RewindTo(double time)
     {
         if (historyCount == 0 || !controller.enabled)
             return false;
 
-        // Van nieuw naar oud zoeken naar de eerste opname van voor dat tijdstip.
+        // Search from new to old for the first sample from before that time.
         Pose newer = history[historyHead];
 
         if (time >= newer.Time)
@@ -562,8 +568,8 @@ public class NetworkPlayer : NetworkBehaviour
             soldier.SetCrouching(current);
         }
 
-        // De eigenaar doet dit zelf in PlayerMovement. Voor de rest (en dus ook
-        // op de host, die de hits controleert) de hitbox meeschalen.
+        // The owner does this itself in PlayerMovement. For everyone else (including
+        // the host, which checks the hits) scale the hitbox along.
         if (!IsOwner)
         {
             controller.height = current
@@ -579,7 +585,7 @@ public class NetworkPlayer : NetworkBehaviour
         SpawnedCount--;
         All.Remove(this);
 
-        // Netcode ruimt de speler op vóór de disconnect-melding, dus naam onthouden.
+        // Netcode removes the player before the disconnect callback, so remember the name.
         LastKnownNames[OwnerClientId] = DisplayName;
 
         if (Local == this)
@@ -599,19 +605,19 @@ public class NetworkPlayer : NetworkBehaviour
         soldier.SetColor(current);
     }
 
-    // Renderers die we bij de death hebben uitgezet, zodat we bij de respawn
-    // precies die weer aanzetten (en bijv. de tracer niet per ongeluk).
+    // Renderers we turned off on death, so on respawn we turn exactly
+    // those back on (and not, say, the tracer by accident).
     private readonly List<Renderer> hiddenRenderers = new List<Renderer>();
 
     private void OnDeathStateChanged(bool isDead)
     {
-        // Na een respawn even beschermd.
+        // Briefly protected after a respawn.
         if (IsServer && !isDead)
         {
             StartSpawnProtection();
         }
 
-        // De eigenaar ziet zijn death screen, dus alleen bij anderen verbergen.
+        // The owner sees their death screen, so only hide for others.
         if (IsOwner)
             return;
 
@@ -639,19 +645,19 @@ public class NetworkPlayer : NetworkBehaviour
             hiddenRenderers.Clear();
         }
 
-        // Geen collider, anders vangt een onzichtbaar lijk de kogels op.
+        // No collider, otherwise an invisible corpse catches the bullets.
         controller.enabled = !isDead;
     }
 
     public void MoveToRandomSpawn(bool teleport = true)
     {
-        // Spawnpoints zijn objecten in de scene met de tag "Respawn".
+        // Spawnpoints are objects in the scene with the tag "Respawn".
         GameObject[] spawnPoints =
             GameObject.FindGameObjectsWithTag("Respawn");
 
         if (spawnPoints.Length == 0)
         {
-            Debug.LogWarning("Geen spawnpoints met tag Respawn gevonden.");
+            Debug.LogWarning("No spawnpoints with tag Respawn found.");
             return;
         }
 
@@ -660,7 +666,7 @@ public class NetworkPlayer : NetworkBehaviour
 
         controller.enabled = false;
 
-        // Teleport voorkomt dat andere spelers je over de map zien "schuiven".
+        // Teleport keeps other players from seeing you "slide" across the map.
         if (teleport && networkTransform != null && IsSpawned)
         {
             networkTransform.Teleport(

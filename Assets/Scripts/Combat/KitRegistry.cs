@@ -1,10 +1,10 @@
 using System;
 using UnityEngine;
 
-// Vaste lijst van alle kits, op elke pc in dezelfde volgorde (op naam).
-// Zo kan een client een kit als nummer sturen en zoekt de host
-// zelf de wapenwaarden op, in plaats van de client te vertrouwen.
-// De kits zijn geladen omdat de kit-knoppen in de scene ernaar verwijzen.
+// Fixed list of all kits, in the same order on every PC (by name).
+// That way a client can send a kit as a number and the host looks up
+// the weapon values itself, instead of trusting the client.
+// The kits are loaded because the kit buttons in the scene reference them.
 public static class KitRegistry
 {
     private static KitData[] kits;
@@ -44,7 +44,7 @@ public static class KitRegistry
         return slotIndex == 0 ? kit.mainWeapon : slotIndex == 1 ? kit.secondaryWeapon : null;
     }
 
-    // Ook bij Play Mode zonder domain reload opnieuw opbouwen.
+    // Rebuild in Play Mode without domain reload too.
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStatics()
     {

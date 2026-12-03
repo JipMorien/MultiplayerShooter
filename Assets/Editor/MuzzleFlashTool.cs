@@ -5,8 +5,8 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 // Menu: Tools > Build Muzzle Flash
-// Maakt een flash-texture (felle kern met punten), een additief gloeiend
-// materiaal, stelt de particle burst in en voegt een kort flitslampje toe.
+// Creates a flash texture (bright core with spikes), an additive glowing
+// material, sets up the particle burst and adds a short flash light.
 public static class MuzzleFlashTool
 {
     private const string EffectsFolder = "Assets/Art/Effects";
@@ -25,7 +25,7 @@ public static class MuzzleFlashTool
         SetupPrefab(material);
 
         AssetDatabase.SaveAssets();
-        Debug.Log("Muzzle flash gebouwd.");
+        Debug.Log("Muzzle flash built.");
     }
 
     private static Texture2D CreateTexture()
@@ -41,14 +41,14 @@ public static class MuzzleFlashTool
         {
             for (int x = 0; x < TextureSize; x++)
             {
-                // -1..1 vanuit het midden
+                // -1..1 from the centre
                 float u = (x + 0.5f) / TextureSize * 2f - 1f;
                 float v = (y + 0.5f) / TextureSize * 2f - 1f;
 
                 float radius = Mathf.Sqrt(u * u + v * v);
                 float angle = Mathf.Atan2(v, u);
 
-                // Felle kern, zachte gloed en zes dunne punten.
+                // Bright core, soft glow and six thin spikes.
                 float core = Mathf.Exp(-radius * radius * 18f);
                 float glow = Mathf.Exp(-radius * radius * 4f) * 0.35f;
                 float spikes =
@@ -57,7 +57,7 @@ public static class MuzzleFlashTool
 
                 float alpha = Mathf.Clamp01(core + glow + spikes);
 
-                // Rand altijd helemaal transparant.
+                // Edge always fully transparent.
                 alpha *= Mathf.Clamp01((1f - radius) * 4f);
 
                 texture.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
@@ -92,10 +92,10 @@ public static class MuzzleFlashTool
         material.shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
         material.SetTexture("_BaseMap", texture);
 
-        // HDR-kleur boven 1, zodat de bloom hem laat gloeien.
+        // HDR colour above 1, so the bloom makes it glow.
         material.SetColor("_BaseColor", new Color(4f, 2.4f, 1.1f, 1f));
 
-        // Additief en transparant: licht telt op, geen blokje meer.
+        // Additive and transparent: light adds up, no more little square.
         material.SetFloat("_Surface", 1f);
         material.SetFloat("_Blend", 2f);
         material.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
@@ -108,8 +108,8 @@ public static class MuzzleFlashTool
         return material;
     }
 
-    // Elk wapen krijgt een "Muzzle" punt precies op de loop, berekend uit de mesh:
-    // het verste punt naar voren (in de richting waarin de camera kijkt).
+    // Every weapon gets a "Muzzle" point right on the barrel, calculated from the mesh:
+    // the furthest point forward (in the direction the camera looks).
     private static void AddMuzzlePoints()
     {
         foreach (string guid in AssetDatabase.FindAssets("t:Prefab", new[] { "Assets/Prefabs/Weapons" }))
@@ -127,7 +127,7 @@ public static class MuzzleFlashTool
                     muzzle.SetParent(root.transform, false);
                 }
 
-                // Net voor de loop, zodat de flash niet in het wapen zit.
+                // Just in front of the barrel, so the flash isn't inside the weapon.
                 muzzle.position = tip + Vector3.forward * 0.02f;
                 muzzle.rotation = Quaternion.identity;
 
@@ -135,7 +135,7 @@ public static class MuzzleFlashTool
             }
             else
             {
-                Debug.LogWarning("Geen mesh gevonden voor muzzle in " + path);
+                Debug.LogWarning("No mesh found for muzzle in " + path);
             }
 
             PrefabUtility.UnloadPrefabContents(root);
@@ -144,8 +144,8 @@ public static class MuzzleFlashTool
 
     private static bool TryFindBarrelTip(GameObject root, out Vector3 tip)
     {
-        // De prefab wordt onder RecoilPivot gezet zonder extra draaiing,
-        // dus "naar voren" is hier gewoon +Z.
+        // The prefab is placed under RecoilPivot without extra rotation,
+        // so "forward" here is simply +Z.
         List<Vector3> points = new List<Vector3>();
 
         foreach (MeshFilter filter in root.GetComponentsInChildren<MeshFilter>(true))
@@ -173,7 +173,7 @@ public static class MuzzleFlashTool
             maxZ = Mathf.Max(maxZ, p.z);
         }
 
-        // Gemiddelde van de punten in het voorste stukje: het midden van de loop.
+        // Average of the points in the front section: the centre of the barrel.
         float band = (maxZ - minZ) * 0.015f;
         Vector3 sum = Vector3.zero;
         int count = 0;
@@ -192,8 +192,8 @@ public static class MuzzleFlashTool
         return true;
     }
 
-    // Tracer: warme gloeiende kogelstreep in plaats van een blauwe lijn.
-    // Dik en fel bij het wapen, dun en vervaagd bij het inslagpunt.
+    // Tracer: warm glowing bullet streak instead of a blue line.
+    // Thick and bright at the weapon, thin and faded at the impact point.
     private const string TracerMaterialPath = "Assets/Materials/TracerMaterial.mat";
 
     private static void SetupTracer(GameObject root)
@@ -256,12 +256,12 @@ public static class MuzzleFlashTool
 
         if (flashTransform == null)
         {
-            Debug.LogError("MuzzleFlash niet gevonden in de Player prefab.");
+            Debug.LogError("MuzzleFlash not found in the Player prefab.");
             PrefabUtility.UnloadPrefabContents(root);
             return;
         }
 
-        // De flash zit nu precies op MuzzlePoint, en die volgt de loop van het wapen.
+        // The flash now sits exactly on MuzzlePoint, which follows the weapon's barrel.
         flashTransform.localPosition = Vector3.zero;
 
         ParticleSystem flash = flashTransform.GetComponent<ParticleSystem>();
@@ -278,7 +278,7 @@ public static class MuzzleFlashTool
         main.simulationSpace = ParticleSystemSimulationSpace.Local;
         main.maxParticles = 8;
 
-        // Twee over elkaar met een willekeurige draaiing: elk schot ziet er anders uit.
+        // Two on top of each other with a random rotation: every shot looks different.
         ParticleSystem.EmissionModule emission = flash.emission;
         emission.enabled = true;
         emission.rateOverTime = 0f;
@@ -307,7 +307,7 @@ public static class MuzzleFlashTool
         renderer.shadowCastingMode = ShadowCastingMode.Off;
         renderer.receiveShadows = false;
 
-        // Flitslampje
+        // Flash light
         Transform lightTransform = flashTransform.Find("MuzzleLight");
         if (lightTransform == null)
         {

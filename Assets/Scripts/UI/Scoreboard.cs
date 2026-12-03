@@ -2,8 +2,8 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-// Houd Tab ingedrukt voor het scoreboard: kills, deaths en ping per speler.
-// Wordt automatisch toegevoegd door ConnectionMenu.
+// Hold Tab for the scoreboard: kills, deaths and ping per player.
+// Added automatically by ConnectionMenu.
 public class Scoreboard : MonoBehaviour
 {
     private readonly List<NetworkPlayer> sorted = new List<NetworkPlayer>();
@@ -12,7 +12,7 @@ public class Scoreboard : MonoBehaviour
     private GUIStyle rowStyle;
     private GUIStyle ownRowStyle;
 
-    // Open met Tab, en altijd op het eindscherm van een match.
+    // Open with Tab, and always on the end screen of a match.
     private bool IsOpen =>
         NetworkPlayer.All.Count > 0 &&
         (NetworkPlayer.IsMatchOver ||
@@ -25,7 +25,7 @@ public class Scoreboard : MonoBehaviour
 
         CreateStyles();
 
-        // Meeste kills bovenaan, bij gelijkspel de minste deaths.
+        // Most kills at the top, on a tie the fewest deaths.
         sorted.Clear();
         sorted.AddRange(NetworkPlayer.All);
         sorted.RemoveAll(p => p == null);
@@ -42,7 +42,7 @@ public class Scoreboard : MonoBehaviour
 
         GUILayout.BeginArea(new Rect(x, y, width, height), GUI.skin.box);
 
-        DrawRow("Speler", "Kills", "Deaths", "Ping", headerStyle);
+        DrawRow("Player", "Kills", "Deaths", "Ping", headerStyle);
 
         foreach (NetworkPlayer player in sorted)
         {
@@ -77,7 +77,7 @@ public class Scoreboard : MonoBehaviour
         headerStyle = new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold, fontSize = 15 };
         rowStyle = new GUIStyle(GUI.skin.label) { fontSize = 14 };
 
-        // Je eigen regel in goud, past bij de golden hour look.
+        // Your own row in gold, matching the golden hour look.
         ownRowStyle = new GUIStyle(rowStyle) { fontStyle = FontStyle.Bold };
         ownRowStyle.normal.textColor = new Color(1f, 0.82f, 0.4f);
     }

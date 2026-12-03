@@ -1,9 +1,9 @@
 using UnityEngine;
 
-// Bovenaan in het midden: resterende tijd en het doel.
-// Als de match voorbij is: de winnaar, met het scoreboard eronder
-// en een aftelling tot de nieuwe ronde.
-// Wordt automatisch toegevoegd door ConnectionMenu.
+// Top centre: time left and the goal.
+// When the match is over: the winner, with the scoreboard below
+// and a countdown to the new round.
+// Added automatically by ConnectionMenu.
 public class MatchHud : MonoBehaviour
 {
     private GUIStyle timerStyle;
@@ -33,14 +33,14 @@ public class MatchHud : MonoBehaviour
         int seconds = Mathf.CeilToInt(host.MatchTimeLeft);
         string time = (seconds / 60) + ":" + (seconds % 60).ToString("00");
 
-        // Laatste 30 seconden in het rood.
+        // Last 30 seconds in red.
         timerStyle.normal.textColor = seconds <= 30 ? new Color(1f, 0.4f, 0.3f) : Color.white;
 
         GUI.Label(new Rect(0f, 8f, screenWidth, 30f), time, timerStyle);
-        GUI.Label(new Rect(0f, 34f, screenWidth, 20f), "Eerste tot " + host.KillsToWin + " kills", goalStyle);
+        GUI.Label(new Rect(0f, 34f, screenWidth, 20f), "First to " + host.KillsToWin + " kills", goalStyle);
     }
 
-    // Het scoreboard (Scoreboard.cs) staat er tijdens het eindscherm automatisch onder.
+    // The scoreboard (Scoreboard.cs) shows below it automatically on the end screen.
     private void DrawEndScreen(NetworkPlayer host, float screenWidth)
     {
         bool youWon = host.WinnerName == NetworkPlayer.Local.DisplayName;
@@ -48,10 +48,10 @@ public class MatchHud : MonoBehaviour
         winnerStyle.normal.textColor = youWon ? new Color(1f, 0.82f, 0.4f) : Color.white;
 
         GUI.Label(new Rect(0f, 14f, screenWidth, 40f),
-            youWon ? "JIJ WINT!" : "WINNAAR: " + host.WinnerName, winnerStyle);
+            youWon ? "YOU WIN!" : "WINNER: " + host.WinnerName, winnerStyle);
 
         GUI.Label(new Rect(0f, 52f, screenWidth, 20f),
-            "Nieuwe ronde over " + Mathf.CeilToInt(host.RestartIn) + " s", subStyle);
+            "New round in " + Mathf.CeilToInt(host.RestartIn) + " s", subStyle);
     }
 
     private void CreateStyles()

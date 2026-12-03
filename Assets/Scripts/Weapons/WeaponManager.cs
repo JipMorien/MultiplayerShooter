@@ -35,12 +35,13 @@ public class WeaponManager : MonoBehaviour
     private bool isReloading;
     private Coroutine reloadRoutine;
 
-    // Voor andere spelers wordt het wapen in de handen van de soldaat gezet.
+    // For other players the weapon is put in the soldier's hands.
     public Transform WeaponModelParent => weaponModelParent;
     public GameObject CurrentModel => currentSlot != null ? currentSlot.model : null;
 
-    // Voor NetworkWeapon: welke kit en welk wapen je vasthoudt.
+    // For NetworkWeapon: which kit and weapon you are holding.
     public KitData ActiveKit => activeKit;
+    public KitData PendingKit => pendingKit;
     public int CurrentSlotIndex => currentSlotIndex;
 
     private int currentSlotIndex;
@@ -51,7 +52,7 @@ public class WeaponManager : MonoBehaviour
     private NetworkWeapon networkWeapon;
     private CameraFeel cameraFeel;
 
-    // Het "Muzzle" punt op de loop van het huidige wapen.
+    // The "Muzzle" point on the barrel of the current weapon.
     private Transform currentMuzzle;
 
     private void Awake()
@@ -80,8 +81,8 @@ public class WeaponManager : MonoBehaviour
         );
     }
 
-    // Bij elke respawn een volle kit: de nieuw gekozen kit,
-    // of anders dezelfde kit opnieuw met volle ammo.
+    // A full kit on every respawn: the newly chosen kit,
+    // or otherwise the same kit again with full ammo.
     public void ApplyPendingKit()
     {
         if (pendingKit != null)
@@ -93,7 +94,7 @@ public class WeaponManager : MonoBehaviour
         ApplyKit(activeKit);
     }
 
-    // Bij andere spelers: het wapen tonen dat de eigenaar vasthoudt.
+    // For other players: show the weapon the owner is holding.
     public void ShowLoadout(KitData kit, int slot)
     {
         if (kit != activeKit)
@@ -113,7 +114,7 @@ public class WeaponManager : MonoBehaviour
         if (kit == null)
             return;
 
-        // Een reload die nog liep toen je doodging mag niet meer afmaken.
+        // A reload that was still running when you died must not finish.
         if (reloadRoutine != null)
         {
             StopCoroutine(reloadRoutine);
@@ -125,21 +126,21 @@ public class WeaponManager : MonoBehaviour
         if (weaponSlots == null || weaponSlots.Length < 2)
             return;
 
-        // Verwijder oude weapon models uit de RecoilPivot
+        // Remove old weapon models from the RecoilPivot
         foreach (Transform child in weaponModelParent)
         {
             Destroy(child.gameObject);
         }
 
-        // Data instellen
+        // Set the data
         weaponSlots[0].data = kit.mainWeapon;
         weaponSlots[1].data = kit.secondaryWeapon;
 
-        // Nieuwe models maken
+        // Create new models
         weaponSlots[0].model = CreateWeaponModel(kit.mainWeaponModel);
         weaponSlots[1].model = CreateWeaponModel(kit.secondaryWeaponModel);
 
-        // Ammo initialiseren en models verbergen
+        // Initialise ammo and hide the models
         foreach (WeaponSlot slot in weaponSlots)
         {
             slot.Initialize();
@@ -152,7 +153,7 @@ public class WeaponManager : MonoBehaviour
 
         currentSlot = null;
 
-        // Begin altijd met main weapon
+        // Always start with the main weapon
         EquipWeapon(0);
     }
     
@@ -288,7 +289,7 @@ public class WeaponManager : MonoBehaviour
             weaponRecoil.Recoil();
         }
 
-        // Zwaardere wapens schoppen harder.
+        // Heavier weapons kick harder.
         if (cameraFeel != null)
         {
             cameraFeel.Kick(
@@ -314,12 +315,12 @@ public class WeaponManager : MonoBehaviour
                 out RaycastHit hit,
                 weaponData.range))
         {
-            // Lokale raycast is alleen voor de tracer.
+            // The local raycast is only for the tracer.
             endPoint = hit.point;
         }
 
-        // De host beslist of het schot raak is, en zoekt zelf
-        // de damage en range van dit wapen op.
+        // The host decides whether the shot hits, and looks up
+        // this weapon's damage and range itself.
         networkWeapon.RequestShot(
             ray.origin,
             ray.direction,
@@ -337,8 +338,8 @@ public class WeaponManager : MonoBehaviour
         );
     }
 
-    // Flash en tracer beginnen op de loop van het wapen dat je vasthebt,
-    // ook als het wapen door recoil even naar achteren schiet.
+    // Flash and tracer start at the barrel of the weapon you are holding,
+    // even when recoil briefly pushes the weapon back.
     private void LateUpdate()
     {
         SyncMuzzlePoint();
@@ -352,7 +353,7 @@ public class WeaponManager : MonoBehaviour
         }
     }
 
-    // Ook aangeroepen via NetworkWeapon, zodat je andere spelers ziet schieten.
+    // Also called through NetworkWeapon, so you see other players shoot.
     public void PlayShotEffects(Vector3 endPoint)
     {
         SyncMuzzlePoint();

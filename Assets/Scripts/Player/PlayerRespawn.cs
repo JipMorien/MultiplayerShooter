@@ -11,7 +11,7 @@ public class PlayerRespawn : MonoBehaviour
 
     [SerializeField] private float respawnDelay = 5f;
 
-    // Zit in de scene, wordt gezet door LocalPlayerBinder.
+    // Lives in the scene, set by LocalPlayerBinder.
     private GameObject deathScreen;
 
     private NetworkPlayer networkPlayer;
@@ -55,8 +55,8 @@ public class PlayerRespawn : MonoBehaviour
 
         networkPlayer.MoveToRandomSpawn();
 
-        // De host zet de health terug; wacht tot dat binnen is,
-        // anders start de respawn meteen opnieuw.
+        // The host restores the health; wait until that arrives,
+        // otherwise the respawn starts again right away.
         health.RequestRespawnRpc();
         yield return new WaitUntil(() => !health.IsDead);
 
@@ -67,9 +67,15 @@ public class PlayerRespawn : MonoBehaviour
             deathScreen.SetActive(false);
         }
 
-        playerMovement.enabled = true;
-        playerLook.enabled = true;
-        weaponManager.enabled = true;
+        // Is the menu open? Then only enable input once you close the menu.
+        bool menuOpen = PauseMenuController.Instance != null && PauseMenuController.Instance.IsOpen;
+
+        if (!menuOpen)
+        {
+            playerMovement.enabled = true;
+            playerLook.enabled = true;
+            weaponManager.enabled = true;
+        }
 
         respawning = false;
     }

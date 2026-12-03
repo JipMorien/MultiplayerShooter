@@ -8,7 +8,7 @@ public class PlayerLook : MonoBehaviour
 
     private float verticalRotation = 0f;
 
-    // Positief = omlaag kijken. Wordt gedeeld zodat anderen zien waar je kijkt.
+    // Positive = looking down. Shared so others see where you are looking.
     public float Pitch => verticalRotation;
 
     private void Start()
@@ -24,13 +24,16 @@ public class PlayerLook : MonoBehaviour
 
         Vector2 mouseDelta = Mouse.current.delta.ReadValue();
 
-        float mouseX = mouseDelta.x * sensitivity;
-        float mouseY = mouseDelta.y * sensitivity;
+        // Sensitivity from the options menu (scales the value on the prefab).
+        float scaled = sensitivity * (GameSettings.Sensitivity / GameSettings.DefaultSensitivity);
 
-        // Links/rechts: draai de hele speler.
+        float mouseX = mouseDelta.x * scaled;
+        float mouseY = mouseDelta.y * scaled;
+
+        // Left/right: rotate the whole player.
         playerBody.Rotate(Vector3.up * mouseX);
 
-        // Omhoog/omlaag: draai alleen de CameraHolder.
+        // Up/down: rotate only the CameraHolder.
         verticalRotation -= mouseY;
         verticalRotation = Mathf.Clamp(verticalRotation, -90f, 90f);
 

@@ -1,8 +1,8 @@
 using UnityEngine;
 
-// Naam boven het hoofd van andere spelers, in hun uniformkleur.
-// Niet door muren heen, en kleiner/vager op afstand.
-// Wordt automatisch toegevoegd door ConnectionMenu.
+// Name above the heads of other players, in their uniform colour.
+// Not through walls, and smaller/fainter at a distance.
+// Added automatically by ConnectionMenu.
 public class NameTags : MonoBehaviour
 {
     [SerializeField] private float maxDistance = 40f;
@@ -20,10 +20,10 @@ public class NameTags : MonoBehaviour
 
         CreateStyles();
 
-        // Andere OnGUI's schalen de GUI; naamlabels staan op echte schermpixels.
+        // Other OnGUIs scale the GUI; name tags use real screen pixels.
         GUI.matrix = Matrix4x4.identity;
 
-        // Laat zien dat je zelf nog beschermd bent na het spawnen.
+        // Show that you are still protected after spawning.
         if (local.IsSpawnProtected)
         {
             DrawProtectionLabel();
@@ -46,11 +46,11 @@ public class NameTags : MonoBehaviour
 
             Vector3 screen = cam.WorldToScreenPoint(head);
 
-            // Achter de camera.
+            // Behind the camera.
             if (screen.z <= 0f)
                 continue;
 
-            // Iets tussen jou en de speler (muur, huis): geen naam.
+            // Something between you and the player (wall, house): no name.
             if (Physics.Raycast(camPos, toHead / distance, out RaycastHit hit, distance) &&
                 !hit.collider.transform.IsChildOf(player.transform) &&
                 !hit.collider.transform.IsChildOf(local.transform))
@@ -69,7 +69,7 @@ public class NameTags : MonoBehaviour
             GUIContent content = new GUIContent(player.DisplayName);
             Vector2 size = style.CalcSize(content);
 
-            // GUI-coördinaten hebben y van boven naar beneden.
+            // GUI coordinates have y running from top to bottom.
             Rect rect = new Rect(screen.x - size.x / 2f, Screen.height - screen.y - size.y, size.x, size.y);
 
             shadowStyle.normal.textColor = new Color(0f, 0f, 0f, 0.8f * fade);
@@ -85,7 +85,7 @@ public class NameTags : MonoBehaviour
         style.fontSize = Mathf.RoundToInt(26f * Screen.height / 1080f);
         shadowStyle.fontSize = style.fontSize;
 
-        GUIContent content = new GUIContent("SPAWNBESCHERMING");
+        GUIContent content = new GUIContent("SPAWN PROTECTION");
         Vector2 size = style.CalcSize(content);
         Rect rect = new Rect((Screen.width - size.x) / 2f, Screen.height * 0.68f, size.x, size.y);
 

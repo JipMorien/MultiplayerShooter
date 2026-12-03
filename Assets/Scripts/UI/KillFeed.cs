@@ -1,9 +1,9 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// Kill feed rechtsboven: "Jip  [Rifle]  Aaron".
-// De host stuurt elke kill naar iedereen (NetworkWeapon.KillFeedRpc).
-// Wordt automatisch toegevoegd door ConnectionMenu.
+// Kill feed top right: "Jip  [Rifle]  Aaron".
+// The host sends every kill to everyone (NetworkWeapon.KillFeedRpc).
+// Added automatically by ConnectionMenu.
 public class KillFeed : MonoBehaviour
 {
     [SerializeField] private float entryDuration = 5f;
@@ -14,7 +14,7 @@ public class KillFeed : MonoBehaviour
         public string Killer;
         public string Weapon;
         public string Victim;
-        public bool Involved; // jij bent de killer of het slachtoffer
+        public bool Involved; // you are the killer or the victim
         public float EndTime;
     }
 

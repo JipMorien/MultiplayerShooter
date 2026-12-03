@@ -3,21 +3,21 @@ using UnityEditor;
 using UnityEngine;
 
 // Menu: Tools > Build Soldier Model
-// Vervangt de capsule van de Player prefab door een low-poly soldaat van blokjes,
-// in dezelfde stijl als de huizen en wapens. Opnieuw uitvoeren bouwt hem opnieuw.
+// Replaces the capsule of the Player prefab with a low-poly soldier made of blocks,
+// in the same style as the houses and weapons. Running it again rebuilds it.
 public static class SoldierTool
 {
     private const string PlayerPrefabPath = "Assets/Prefabs/Player.prefab";
     private const string GeneratedFolder = "Assets/Materials/Generated";
 
-    // De map is gebouwd op een kleinere schaal dan echte meters, dus de hele speler
-    // (model, hitbox, crouch en ooghoogte) schaalt mee met deze ene waarde.
-    // Te groot of te klein? Pas dit aan en voer het menu opnieuw uit.
+    // The map is built at a smaller scale than real metres, so the whole player
+    // (model, hitbox, crouch and eye height) scales with this one value.
+    // Too big or too small? Change this and run the menu again.
     private const float PlayerScale = 0.6f;
 
-    // Op schaal 1: soldaat van 2 m, ogen op 1.65 m.
+    // At scale 1: 2 m soldier, eyes at 1.65 m.
     private const float StandingEyeHeight = 1.65f * PlayerScale;
-    // Hurkend is de soldaat ~1.6 m (op schaal 1); hitbox en ogen passen daarbij.
+    // Crouched the soldier is ~1.6 m (at scale 1); hitbox and eyes match that.
     private const float CrouchingEyeHeight = 1.25f * PlayerScale;
 
     private static Material uniform;
@@ -37,7 +37,7 @@ public static class SoldierTool
 
         FixPlayerDimensions(root);
 
-        // Oude capsule verbergen (de collider is de CharacterController, die blijft).
+        // Hide the old capsule (the collider is the CharacterController, which stays).
         MeshRenderer capsule = root.GetComponent<MeshRenderer>();
         if (capsule != null)
         {
@@ -56,11 +56,11 @@ public static class SoldierTool
 
         List<Renderer> uniformParts = new List<Renderer>();
 
-        // Alles zit onder Body, zodat het bij hurken in een keer omlaag kan.
+        // Everything sits under Body, so it can all go down at once when crouching.
         Transform body = Pivot(soldier, "Body", Vector3.zero);
 
         // --------------------
-        // Benen: bovenbeen vanuit de heup, onderbeen vanuit de knie
+        // Legs: thigh from the hip, shin from the knee
         // --------------------
 
         Transform leftLeg = Pivot(body, "LeftLeg", new Vector3(-0.13f, 0.95f, 0f));
@@ -82,7 +82,7 @@ public static class SoldierTool
         }
 
         // --------------------
-        // Romp
+        // Torso
         // --------------------
 
         uniformParts.Add(Part(body, "Torso", new Vector3(0.54f, 0.6f, 0.3f), new Vector3(0f, 1.27f, 0f), uniform));
@@ -92,7 +92,7 @@ public static class SoldierTool
         Part(body, "Backpack", new Vector3(0.4f, 0.45f, 0.18f), new Vector3(0f, 1.3f, -0.26f), gear);
 
         // --------------------
-        // Armen, naar voren alsof ze het wapen vasthouden
+        // Arms, forward as if holding the weapon
         // --------------------
 
         Transform leftArm = Pivot(body, "LeftArm", new Vector3(-0.35f, 1.52f, 0f));
@@ -108,7 +108,7 @@ public static class SoldierTool
         }
 
         // --------------------
-        // Hoofd
+        // Head
         // --------------------
 
         Part(body, "Neck", new Vector3(0.14f, 0.1f, 0.14f), new Vector3(0f, 1.6f, 0f), skin);
@@ -117,11 +117,11 @@ public static class SoldierTool
         uniformParts.Add(Part(body, "Helmet", new Vector3(0.34f, 0.14f, 0.36f), new Vector3(0f, 1.94f, -0.01f), uniform));
         Part(body, "HelmetRim", new Vector3(0.36f, 0.04f, 0.38f), new Vector3(0f, 1.87f, -0.01f), gear);
 
-        // Tussen de handen: hier komt het wapen bij andere spelers.
+        // Between the hands: this is where the weapon goes for other players.
         Transform gunSocket = Pivot(body, "GunSocket", new Vector3(0.12f, 1.38f, 0.42f));
 
         // --------------------
-        // Aim: draait op schouderhoogte mee met waar de speler kijkt
+        // Aim: rotates at shoulder height along with where the player looks
         // --------------------
 
         Transform aim = Pivot(body, "Aim", new Vector3(0f, 1.45f, 0f));
@@ -132,7 +132,7 @@ public static class SoldierTool
         }
 
         // --------------------
-        // Koppelen
+        // Hooking up
         // --------------------
 
         SoldierLook look = soldier.gameObject.AddComponent<SoldierLook>();
@@ -158,12 +158,12 @@ public static class SoldierTool
         PrefabUtility.UnloadPrefabContents(root);
 
         AssetDatabase.SaveAssets();
-        Debug.Log("Soldier model gebouwd.");
+        Debug.Log("Soldier model built.");
     }
 
-    // De CharacterController staat in-game met zijn voeten op de oorsprong (center y = 1),
-    // maar in de prefab stond center op 0. Daardoor zat de hitbox van andere spelers
-    // half in de grond. Ook de camera zat op 0.7 m, nu op ooghoogte.
+    // In game the CharacterController has its feet at the origin (center y = 1),
+    // but in the prefab center was 0. Because of that, other players' hitboxes were
+    // half in the ground. The camera was also at 0.7 m, now at eye height.
     private static void FixPlayerDimensions(GameObject root)
     {
         float standingHeight = 2f * PlayerScale;
@@ -209,7 +209,7 @@ public static class SoldierTool
         GameObject part = GameObject.CreatePrimitive(PrimitiveType.Cube);
         part.name = name;
 
-        // Geen eigen colliders: de CharacterController is de hitbox.
+        // No colliders of its own: the CharacterController is the hitbox.
         Object.DestroyImmediate(part.GetComponent<Collider>());
 
         part.transform.SetParent(parent, false);

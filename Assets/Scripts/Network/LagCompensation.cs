@@ -1,17 +1,17 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// Lag compensation op de host.
-// Een client ziet andere spelers een stukje in het verleden (ping + interpolatie).
-// Als zijn schot binnenkomt, zet de host alle andere spelers even terug
-// naar waar de schutter ze zag, doet de raycast, en zet ze daarna terug.
-// F4 (op de host) zet het aan/uit, om het verschil te kunnen meten.
+// Lag compensation on the host.
+// A client sees other players slightly in the past (ping + interpolation).
+// When their shot arrives, the host briefly moves all other players back
+// to where the shooter saw them, does the raycast, then puts them back.
+// F4 (on the host) toggles it, so the difference can be measured.
 public static class LagCompensation
 {
     public static bool Enabled = true;
 
-    // Nooit verder terug dan dit, anders kan een client met hoge ping
-    // (of een valsspeler) mensen raken die allang dekking hebben.
+    // Never further back than this, otherwise a client with high ping
+    // (or a cheater) could hit people who took cover long ago.
     public const double MaxRewindSeconds = 0.4;
 
     private static readonly List<NetworkPlayer> players = new List<NetworkPlayer>();
@@ -30,8 +30,8 @@ public static class LagCompensation
         players.Remove(player);
     }
 
-    // Zet iedereen behalve de schutter terug naar het gegeven (server)tijdstip.
-    // Altijd afsluiten met Restore().
+    // Moves everyone except the shooter back to the given (server) time.
+    // Always finish with Restore().
     public static void Rewind(double time, double now, NetworkPlayer shooter)
     {
         rewound.Clear();
@@ -55,7 +55,7 @@ public static class LagCompensation
                 rewound.Add(player);
         }
 
-        // Colliders direct verplaatsen, niet pas bij de volgende physics stap.
+        // Move colliders right away, not at the next physics step.
         Physics.SyncTransforms();
     }
 
@@ -79,8 +79,8 @@ public static class LagCompensation
             return null;
 
         return Enabled
-            ? "Lag comp: aan (F4), rewind " + Mathf.RoundToInt((float)LastRewindMs) + " ms"
-            : "Lag comp: UIT (F4)";
+            ? "Lag comp: on (F4), rewind " + Mathf.RoundToInt((float)LastRewindMs) + " ms"
+            : "Lag comp: OFF (F4)";
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]

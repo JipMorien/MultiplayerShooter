@@ -31,7 +31,7 @@ public class WeaponRecoil : MonoBehaviour
 
         float elapsed = 0f;
 
-        // Wapen naar achteren
+        // Weapon back
         while (elapsed < recoilDuration)
         {
             elapsed += Time.deltaTime;
@@ -47,7 +47,7 @@ public class WeaponRecoil : MonoBehaviour
 
         elapsed = 0f;
 
-        // Wapen terug naar normale positie
+        // Weapon back to its normal position
         while (elapsed < recoilDuration)
         {
             elapsed += Time.deltaTime;

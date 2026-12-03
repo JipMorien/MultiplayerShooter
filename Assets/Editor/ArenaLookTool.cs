@@ -8,12 +8,12 @@ using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
 
 // Menu: Tools > Make Arena Look Good
-// Open eerst de Arena scene. Doet in een keer:
-// 1. URP echt aanzetten (de pipeline asset ontbrak, dus Unity viel terug op de oude renderer)
-// 2. Oude Standard materialen omzetten naar URP Lit en de modellen opnieuw importeren
+// Open the Arena scene first. Does it all in one go:
+// 1. Actually enable URP (the pipeline asset was missing, so Unity fell back to the old renderer)
+// 2. Convert old Standard materials to URP Lit and reimport the models
 // 3. Golden hour: zon, lucht, ambient light, fog en post-processing
-// 4. Camera's, player prefab en HUD-feedback instellen
-// Ongedaan maken: git checkout (dit raakt veel assets, Ctrl+Z is niet genoeg).
+// 4. Set up the cameras, player prefab and HUD feedback
+// Undo: git checkout (this touches many assets, Ctrl+Z is not enough).
 public static class ArenaLookTool
 {
     private const string SettingsFolder = "Assets/Settings";
@@ -33,13 +33,13 @@ public static class ArenaLookTool
 
         try
         {
-            EditorUtility.DisplayProgressBar("Arena look", "URP instellen", 0.05f);
+            EditorUtility.DisplayProgressBar("Arena look", "Setting up URP", 0.05f);
             SetupPipeline();
 
-            EditorUtility.DisplayProgressBar("Arena look", "Materialen omzetten", 0.15f);
+            EditorUtility.DisplayProgressBar("Arena look", "Converting materials", 0.15f);
             ConvertStandardMaterials();
 
-            EditorUtility.DisplayProgressBar("Arena look", "Modellen opnieuw importeren (kan even duren)", 0.25f);
+            EditorUtility.DisplayProgressBar("Arena look", "Reimporting models (this can take a while)", 0.25f);
             ReimportModels();
 
             EditorUtility.DisplayProgressBar("Arena look", "Golden hour", 0.8f);
@@ -64,10 +64,10 @@ public static class ArenaLookTool
         EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
         AssetDatabase.SaveAssets();
 
-        Debug.Log("Arena look toegepast. Sla de scene op met Ctrl+S.");
+        Debug.Log("Arena look applied. Save the scene with Ctrl+S.");
     }
 
-    // Snelle tweede ronde, zonder alles opnieuw te importeren.
+    // Quick second pass, without reimporting everything.
     [MenuItem("Tools/Polish Ground and HUD")]
     private static void PolishGroundAndHud()
     {
@@ -77,11 +77,11 @@ public static class ArenaLookTool
         EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
         AssetDatabase.SaveAssets();
 
-        Debug.Log("Grond en HUD bijgewerkt. Sla de scene op met Ctrl+S.");
+        Debug.Log("Ground and HUD updated. Save the scene with Ctrl+S.");
     }
 
     // ------------------------------------------------------------
-    // 5. Grond en matte materialen
+    // 5. Ground and matte materials
     // ------------------------------------------------------------
 
     private const string GroundMaterialPath = "Assets/Art/Nature/Materials/sparse_grass_diff_4k.mat";
@@ -90,7 +90,7 @@ public static class ArenaLookTool
 
     private static void PolishGroundAndMaterials()
     {
-        // Scherp blijven als je schuin over de grond kijkt.
+        // Stay sharp when you look at the ground at an angle.
         TextureImporter albedo = AssetImporter.GetAtPath(GroundAlbedoPath) as TextureImporter;
         if (albedo != null && albedo.anisoLevel < 8)
         {
@@ -109,7 +109,7 @@ public static class ArenaLookTool
         Material ground = AssetDatabase.LoadAssetAtPath<Material>(GroundMaterialPath);
         if (ground != null)
         {
-            // Eén texture over 50 meter was wazig; nu herhaalt hij.
+            // One texture over 50 metres was blurry; now it tiles.
             ground.SetTextureScale("_BaseMap", new Vector2(14f, 14f));
             ground.SetColor("_BaseColor", new Color(1f, 0.96f, 0.86f));
             ground.SetFloat("_Smoothness", 0.05f);
@@ -125,8 +125,8 @@ public static class ArenaLookTool
             EditorUtility.SetDirty(ground);
         }
 
-        // Omgezette Standard materialen stonden op smoothness 0.5 en glommen
-        // als plastic of ijs. Steen, gras en pleister horen mat te zijn.
+        // Converted Standard materials had smoothness 0.5 and shone
+        // like plastic or ice. Stone, grass and plaster should be matte.
         foreach (string guid in AssetDatabase.FindAssets("t:Material", new[] { "Assets/Art" }))
         {
             string path = AssetDatabase.GUIDToAssetPath(guid);
@@ -165,7 +165,7 @@ public static class ArenaLookTool
 
         Canvas canvas = hud.GetComponentInParent<Canvas>();
 
-        // Schaalt mee met de resolutie in plaats van vaste pixels.
+        // Scales with the resolution instead of fixed pixels.
         CanvasScaler scaler = canvas.GetComponent<CanvasScaler>();
         if (scaler != null)
         {
@@ -178,7 +178,7 @@ public static class ArenaLookTool
         Transform root = canvas.transform;
         Sprite rounded = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/UISprite.psd");
 
-        // Health: balk linksonder met het getal erboven.
+        // Health: bar bottom left with the number above it.
         GameObject background = FindChild(root, "HealthBarBackground");
         if (background != null)
         {
@@ -328,7 +328,7 @@ public static class ArenaLookTool
         QualitySettings.SetQualityLevel(current, false);
     }
 
-    // SSAO geeft diepte in hoeken en onder objecten.
+    // SSAO adds depth in corners and under objects.
     private static void AddSsao(UniversalRendererData rendererData)
     {
         System.Type ssaoType = typeof(UniversalRendererData).Assembly
@@ -336,7 +336,7 @@ public static class ArenaLookTool
 
         if (ssaoType == null)
         {
-            Debug.LogWarning("SSAO niet gevonden, voeg hem met de hand toe op PC_Renderer.");
+            Debug.LogWarning("SSAO not found, add it by hand on PC_Renderer.");
             return;
         }
 
@@ -350,7 +350,7 @@ public static class ArenaLookTool
         AssetDatabase.AddObjectToAsset(feature, rendererData);
         rendererData.rendererFeatures.Add(feature);
 
-        // URP houdt naast de lijst ook de ids van de features bij.
+        // Besides the list, URP also keeps track of the feature ids.
         AssetDatabase.TryGetGUIDAndLocalFileIdentifier(feature, out string _, out long localId);
 
         SerializedObject so = new SerializedObject(rendererData);
@@ -365,7 +365,7 @@ public static class ArenaLookTool
     }
 
     // ------------------------------------------------------------
-    // 2. Materialen
+    // 2. Materials
     // ------------------------------------------------------------
 
     private static void ConvertStandardMaterials()
@@ -461,7 +461,7 @@ public static class ArenaLookTool
         }
     }
 
-    // Modellen met ingebouwde materialen krijgen bij opnieuw importeren URP materialen.
+    // Models with embedded materials get URP materials when reimported.
     private static void ReimportModels()
     {
         string[] guids = AssetDatabase.FindAssets("t:Model", new[] { "Assets/Art" });
@@ -483,8 +483,8 @@ public static class ArenaLookTool
         }
     }
 
-    // Renderers die nog een ingebouwd Unity-materiaal gebruiken (Default-Material e.d.)
-    // worden roze in URP; die krijgen een URP-materiaal.
+    // Renderers that still use a built-in Unity material (Default-Material etc.)
+    // turn pink in URP; those get a URP material.
     private static void FixRenderers(IEnumerable<Renderer> renderers)
     {
         Material defaultLit = GetOrCreateMaterial(
@@ -543,15 +543,15 @@ public static class ArenaLookTool
             return false;
         }
 
-        // Alleen ingebouwde Unity-materialen vervangen. Materialen uit onze eigen
-        // assets houden hun textures; die zijn al omgezet of opnieuw geïmporteerd.
+        // Only replace built-in Unity materials. Materials from our own
+        // assets keep their textures; those are already converted or reimported.
         string path = AssetDatabase.GetAssetPath(material);
 
         if (path.StartsWith("Assets/"))
         {
             if (shaderName.StartsWith("Standard"))
             {
-                Debug.LogWarning("Nog niet omgezet: " + material.name + " (" + path + ")");
+                Debug.LogWarning("Not converted yet: " + material.name + " (" + path + ")");
             }
 
             return false;
@@ -593,7 +593,7 @@ public static class ArenaLookTool
             Undo.RecordObject(sun, "Golden hour");
             Undo.RecordObject(sun.transform, "Golden hour");
 
-            // Lage zon: lange schaduwen en warm licht.
+            // Low sun: long shadows and warm light.
             sun.transform.rotation = Quaternion.Euler(18f, -35f, 0f);
             sun.color = new Color(1f, 0.74f, 0.5f);
             sun.intensity = 2.2f;
@@ -622,13 +622,13 @@ public static class ArenaLookTool
 
         RenderSettings.skybox = sky;
 
-        // Koele lucht van boven, warm van opzij, donker van onder.
+        // Cool light from above, warm from the side, dark from below.
         RenderSettings.ambientMode = AmbientMode.Trilight;
         RenderSettings.ambientSkyColor = new Color(0.52f, 0.55f, 0.66f);
         RenderSettings.ambientEquatorColor = new Color(0.55f, 0.42f, 0.32f);
         RenderSettings.ambientGroundColor = new Color(0.2f, 0.16f, 0.12f);
 
-        // Warme nevel geeft diepte en verbergt de rand van de map.
+        // Warm fog adds depth and hides the edge of the map.
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.ExponentialSquared;
         RenderSettings.fogDensity = 0.012f;
@@ -660,7 +660,7 @@ public static class ArenaLookTool
         WhiteBalance whiteBalance = AddOverride<WhiteBalance>(profile);
         whiteBalance.temperature.Override(10f);
 
-        // Koelere schaduwen, warmere highlights.
+        // Cooler shadows, warmer highlights.
         ShadowsMidtonesHighlights smh = AddOverride<ShadowsMidtonesHighlights>(profile);
         smh.shadows.Override(new Vector4(0.92f, 0.96f, 1.08f, 0f));
         smh.highlights.Override(new Vector4(1.06f, 1f, 0.92f, 0f));
@@ -704,7 +704,7 @@ public static class ArenaLookTool
     }
 
     // ------------------------------------------------------------
-    // 4. Camera's, player en HUD
+    // 4. Cameras, player and HUD
     // ------------------------------------------------------------
 
     private static void SetupSceneCameras()
@@ -743,7 +743,7 @@ public static class ArenaLookTool
             }
         }
 
-        // Duidelijk zichtbare kleur zodat je andere spelers goed ziet tegen de map.
+        // Clearly visible colour so you can see other players against the map.
         MeshRenderer body = root.GetComponent<MeshRenderer>();
 
         if (body != null)
@@ -813,7 +813,7 @@ public static class ArenaLookTool
         string path = GeneratedFolder + "/" + name + ".mat";
         Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
 
-        // Alleen bij aanmaken instellen, zodat latere aanpassingen blijven staan.
+        // Only set on creation, so later tweaks are kept.
         if (material == null)
         {
             material = new Material(Shader.Find(shaderName));

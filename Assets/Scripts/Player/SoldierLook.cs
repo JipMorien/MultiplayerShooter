@@ -1,24 +1,24 @@
 using UnityEngine;
 using UnityEngine.Rendering;
 
-// Zit op het Soldier model in de Player prefab.
-// Geeft elke speler een eigen uniformkleur, laat de benen meelopen,
-// laat de soldaat hurken en houdt bij andere spelers het wapen in de handen.
+// Sits on the Soldier model in the Player prefab.
+// Gives every player their own uniform colour, animates the legs,
+// makes the soldier crouch and, for other players, holds the weapon in its hands.
 public class SoldierLook : MonoBehaviour
 {
-    // Goed te onderscheiden kleuren tegen de warme map, een per speler (max 10).
+    // Colours that stand out against the warm map, one per player (max 10).
     public static readonly Color[] Palette =
     {
         new Color(0.12f, 0.52f, 0.62f), // teal
-        new Color(0.85f, 0.22f, 0.18f), // rood
-        new Color(0.22f, 0.34f, 0.85f), // blauw
-        new Color(0.95f, 0.76f, 0.15f), // geel
-        new Color(0.56f, 0.25f, 0.76f), // paars
-        new Color(0.2f, 0.68f, 0.3f),   // groen
-        new Color(0.95f, 0.45f, 0.7f),  // roze
-        new Color(0.92f, 0.92f, 0.92f), // wit
-        new Color(0.16f, 0.16f, 0.18f), // zwart
-        new Color(0.96f, 0.5f, 0.1f),   // oranje
+        new Color(0.85f, 0.22f, 0.18f), // red
+        new Color(0.22f, 0.34f, 0.85f), // blue
+        new Color(0.95f, 0.76f, 0.15f), // yellow
+        new Color(0.56f, 0.25f, 0.76f), // purple
+        new Color(0.2f, 0.68f, 0.3f),   // green
+        new Color(0.95f, 0.45f, 0.7f),  // pink
+        new Color(0.92f, 0.92f, 0.92f), // white
+        new Color(0.16f, 0.16f, 0.18f), // black
+        new Color(0.96f, 0.5f, 0.1f),   // orange
     };
 
     private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
@@ -33,24 +33,24 @@ public class SoldierLook : MonoBehaviour
     [SerializeField] private Transform rightKnee;
     [SerializeField] private Transform gunSocket;
 
-    // Draait hoofd, armen en wapen mee met waar de speler kijkt.
+    // Rotates head, arms and weapon along with where the player is looking.
     [SerializeField] private Transform aim;
 
-    [Header("Kijken")]
+    [Header("Looking")]
     [SerializeField] private float maxAimPitch = 70f;
     [SerializeField] private float aimSmoothing = 15f;
 
-    [Header("Lopen")]
+    [Header("Walking")]
     [SerializeField] private float stepSpeed = 2.2f;
     [SerializeField] private float legSwing = 35f;
 
-    [Header("Hurken")]
+    [Header("Crouching")]
     [SerializeField] private float crouchDrop = 0.4f;
     [SerializeField] private float crouchHipAngle = 70f;
     [SerializeField] private float crouchKneeAngle = 110f;
     [SerializeField] private float crouchSpeed = 10f;
 
-    [Header("Wapen")]
+    [Header("Weapon")]
     [SerializeField] private float gunScale = 1f;
 
     private MaterialPropertyBlock block;
@@ -88,14 +88,14 @@ public class SoldierLook : MonoBehaviour
         crouching = value;
     }
 
-    // Positief = omlaag kijken, zelfde als PlayerLook.
+    // Positive = looking down, same as PlayerLook.
     public void SetAimPitch(float pitch)
     {
         targetPitch = Mathf.Clamp(pitch, -maxAimPitch, maxAimPitch);
     }
 
-    // Knipperen tijdens spawnbescherming. Alleen de renderers die aan stonden,
-    // zodat bijv. de tracer niet per ongeluk aan gaat.
+    // Flicker during spawn protection. Only the renderers that were on,
+    // so that e.g. the tracer doesn't turn on by accident.
     private readonly System.Collections.Generic.List<Renderer> flickerRenderers =
         new System.Collections.Generic.List<Renderer>();
 
@@ -135,7 +135,7 @@ public class SoldierLook : MonoBehaviour
         if (!flickering)
             return;
 
-        // 8 keer per seconde aan/uit.
+        // On/off 8 times per second.
         bool visible = Mathf.Repeat(Time.time * 8f, 1f) < 0.5f;
 
         foreach (Renderer r in flickerRenderers)
@@ -145,8 +145,8 @@ public class SoldierLook : MonoBehaviour
         }
     }
 
-    // Je eigen lichaam zie je niet (de camera zit in je hoofd),
-    // maar je schaduw wel.
+    // You don't see your own body (the camera is inside your head),
+    // but you do see your shadow.
     public void SetFirstPerson()
     {
         foreach (Renderer r in GetComponentsInChildren<Renderer>(true))
@@ -155,8 +155,8 @@ public class SoldierLook : MonoBehaviour
         }
     }
 
-    // Bij andere spelers: het first-person wapen (dat zweeft voor de camera)
-    // in de handen van de soldaat zetten.
+    // For other players: put the first-person weapon (which floats in front of the camera)
+    // in the soldier's hands.
     public void AttachWeapon(Transform weaponHolder, GameObject model)
     {
         if (gunSocket == null || weaponHolder == null)
@@ -175,8 +175,8 @@ public class SoldierLook : MonoBehaviour
         if (renderers.Length == 0)
             return;
 
-        // In first-person staat het wapen schuin naar het midden van het scherm.
-        // Draai het zo dat de loop (midden -> Muzzle) recht vooruit wijst.
+        // In first-person the weapon is angled towards the centre of the screen.
+        // Rotate it so the barrel (centre -> Muzzle) points straight ahead.
         Transform muzzle = model.transform.Find("Muzzle");
 
         if (muzzle != null)
@@ -191,8 +191,8 @@ public class SoldierLook : MonoBehaviour
             }
         }
 
-        // Elk wapen heeft een eigen offset voor first-person;
-        // schuif het zo dat het midden van het wapen in de handen ligt.
+        // Every weapon has its own first-person offset;
+        // shift it so the centre of the weapon sits in the hands.
         weaponHolder.position += gunSocket.position - GetBounds(renderers).center;
     }
 
@@ -217,14 +217,14 @@ public class SoldierLook : MonoBehaviour
         if (dt <= 0f)
             return;
 
-        // Snelheid uit de verplaatsing, werkt ook voor spelers die via het netwerk bewegen.
+        // Speed from the movement, also works for players moving over the network.
         Vector3 delta = transform.position - lastPosition;
         delta.y = 0f;
         lastPosition = transform.position;
 
         float speed = delta.magnitude / dt;
 
-        // Na een teleport (respawn) niet ineens wild gaan lopen.
+        // Don't suddenly start running wildly after a teleport (respawn).
         if (speed > 20f)
         {
             speed = 0f;
@@ -235,12 +235,12 @@ public class SoldierLook : MonoBehaviour
 
         crouchAmount = Mathf.MoveTowards(crouchAmount, crouching ? 1f : 0f, dt * crouchSpeed);
 
-        // Hurkend kleinere passen.
+        // Smaller steps while crouching.
         float swing = Mathf.Sin(phase) * legSwing * swingWeight * (1f - crouchAmount * 0.6f);
         float hip = -crouchHipAngle * crouchAmount;
         float knee = crouchKneeAngle * crouchAmount;
 
-        // Een beetje knie buigen bij het naar achteren zwaaien van het been.
+        // Bend the knee a little as the leg swings back.
         float leftKneeBend = Mathf.Max(0f, -swing) * 0.8f;
         float rightKneeBend = Mathf.Max(0f, swing) * 0.8f;
 
@@ -254,7 +254,7 @@ public class SoldierLook : MonoBehaviour
             body.localPosition = Vector3.down * crouchDrop * crouchAmount;
         }
 
-        // De hoek komt een paar keer per seconde binnen; soepel ernaartoe draaien.
+        // The angle arrives a few times per second; rotate towards it smoothly.
         currentPitch = Mathf.Lerp(currentPitch, targetPitch, dt * aimSmoothing);
 
         if (aim != null)

@@ -6,7 +6,7 @@ public class Health : NetworkBehaviour
     [SerializeField] private float maxHealth = 100f;
     [SerializeField] private bool destroyOnDeath = true;
 
-    // Alleen de host mag health aanpassen, clients lezen het mee.
+    // Only the host may change health, clients read along.
     private readonly NetworkVariable<float> currentHealth =
         new NetworkVariable<float>(100f);
 
@@ -14,7 +14,7 @@ public class Health : NetworkBehaviour
     public float MaxHealth => maxHealth;
     public bool IsDead => currentHealth.Value <= 0f;
 
-    // Gaat af op elke client als iemand doodgaat (true) of respawnt (false).
+    // Fires on every client when someone dies (true) or respawns (false).
     public event System.Action<bool> DeathStateChanged;
 
     public override void OnNetworkSpawn()
@@ -43,7 +43,7 @@ public class Health : NetworkBehaviour
         }
     }
 
-    // Alleen op de host, via NetworkWeapon.
+    // Host only, through NetworkWeapon.
     public void TakeDamage(float damage)
     {
         if (!IsServer || IsDead)
@@ -74,7 +74,7 @@ public class Health : NetworkBehaviour
         currentHealth.Value = maxHealth;
     }
 
-    // De eigenaar vraagt na de respawn-timer om weer vol leven.
+    // After the respawn timer the owner asks for full health again.
     [Rpc(SendTo.Server)]
     public void RequestRespawnRpc()
     {

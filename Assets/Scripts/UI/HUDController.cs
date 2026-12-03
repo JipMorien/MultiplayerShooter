@@ -43,7 +43,7 @@ public class HUDController : MonoBehaviour
         SetDamageFlashAlpha(0f);
     }
 
-    // Hitmarker: crosshair kleurt rood en wordt even groter.
+    // Hitmarker: the crosshair turns red and briefly grows.
     public void ShowHit()
     {
         hitEndTime = Time.time + hitDuration;
@@ -60,7 +60,7 @@ public class HUDController : MonoBehaviour
                 Vector3.one * (hit ? 1.5f : 1f);
         }
 
-        // Rode flits als je zelf geraakt wordt.
+        // Red flash when you get hit yourself.
         float health = playerHealth.CurrentHealth;
 
         if (lastHealth >= 0f && health < lastHealth)
@@ -101,7 +101,7 @@ public class HUDController : MonoBehaviour
         hideKillTextTime = Time.time + killTextDuration;
     }
 
-    // Wordt aangeroepen zodra de eigen speler gespawnd is.
+    // Called as soon as your own player has spawned.
     public void Bind(Health health, WeaponManager weapons)
     {
         playerHealth = health;

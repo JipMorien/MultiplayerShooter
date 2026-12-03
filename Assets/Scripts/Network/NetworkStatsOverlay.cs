@@ -7,16 +7,15 @@ using Unity.Netcode.Transports.UTP;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-// Netwerkstatistieken rechtsboven in beeld (F3 aan/uit).
-// F5 start/stopt een CSV-opname, zodat elke hostingarchitectuur
-// op precies dezelfde manier gemeten kan worden.
-// Wordt automatisch toegevoegd door ConnectionMenu.
+// Network stats top right on screen (F3 or the options menu: on/off).
+// F5 starts/stops a CSV recording, so every hosting architecture
+// is measured in exactly the same way.
+// Added automatically by ConnectionMenu.
 public class NetworkStatsOverlay : MonoBehaviour
 {
-    [SerializeField] private bool visible = true;
     [SerializeField] private float sampleInterval = 0.5f;
 
-    // Andere systemen (lag compensation, simulator) kunnen hier een regel aan toevoegen.
+    // Other systems (lag compensation, simulator) can add a line here.
     public static readonly List<System.Func<string>> ExtraLines = new List<System.Func<string>>();
 
     private readonly List<string> lines = new List<string>();
@@ -36,7 +35,7 @@ public class NetworkStatsOverlay : MonoBehaviour
         if (keyboard != null)
         {
             if (keyboard.f3Key.wasPressedThisFrame)
-                visible = !visible;
+                GameSettings.SetShowNetStats(!GameSettings.ShowNetStats);
 
             if (keyboard.f5Key.wasPressedThisFrame)
                 ToggleRecording();
@@ -68,7 +67,7 @@ public class NetworkStatsOverlay : MonoBehaviour
         string role = nm.IsHost ? "Host" : nm.IsServer ? "Server" : "Client";
         UnityTransport transport = nm.NetworkConfig.NetworkTransport as UnityTransport;
 
-        // Ping: een client meet naar de host, de host naar elke client.
+        // Ping: a client measures to the host, the host to every client.
         float rttSum = 0f;
         int rttCount = 0;
         List<string> pingLines = new List<string>();
@@ -98,15 +97,15 @@ public class NetworkStatsOverlay : MonoBehaviour
 
         float avgRtt = rttCount > 0 ? rttSum / rttCount : 0f;
 
-        // Hoe ver andere spelers "achter" lopen door interpolatie.
+        // How far other players lag "behind" because of interpolation.
         float interpMs = NetworkTransform.GetTickLatencyInSeconds() * 1000f;
 
         lines.Add(role + "   " + Mathf.RoundToInt(fps) + " fps");
         lines.Add("Ping (RTT): " + (rttCount > 0 ? Mathf.RoundToInt(avgRtt) + " ms" : "-"));
         lines.AddRange(pingLines);
-        lines.Add("Spelers: " + NetworkPlayer.SpawnedCount);
+        lines.Add("Players: " + NetworkPlayer.SpawnedCount);
         lines.Add("Tick rate: " + nm.NetworkConfig.TickRate + " Hz");
-        lines.Add("Interpolatie: " + Mathf.RoundToInt(interpMs) + " ms");
+        lines.Add("Interpolation: " + Mathf.RoundToInt(interpMs) + " ms");
 
         foreach (System.Func<string> extra in ExtraLines)
         {
@@ -118,7 +117,7 @@ public class NetworkStatsOverlay : MonoBehaviour
 
         if (csv != null)
         {
-            lines.Add("REC (F5 om te stoppen)");
+            lines.Add("REC (F5 to stop)");
 
             csv.WriteLine(string.Join(",",
                 (Time.unscaledTime - csvStartTime).ToString("F2", CultureInfo.InvariantCulture),
@@ -155,7 +154,7 @@ public class NetworkStatsOverlay : MonoBehaviour
         csv.WriteLine("time_s,role,fps,rtt_ms,players,interp_ms,sim_rtt_ms,sim_loss_pct,lag_comp");
         csvStartTime = Time.unscaledTime;
 
-        Debug.Log("Netstats opname gestart: " + csvPath);
+        Debug.Log("Netstats recording started: " + csvPath);
     }
 
     private void StopRecording()
@@ -166,7 +165,7 @@ public class NetworkStatsOverlay : MonoBehaviour
         csv.Close();
         csv = null;
 
-        Debug.Log("Netstats opgeslagen: " + csvPath);
+        Debug.Log("Netstats saved: " + csvPath);
     }
 
     private void OnDestroy()
@@ -174,12 +173,12 @@ public class NetworkStatsOverlay : MonoBehaviour
         StopRecording();
     }
 
-    // Onderkant van het overlay (in GUI-eenheden), zodat de kill feed eronder kan.
+    // Bottom of the overlay (in GUI units), so the kill feed can go below it.
     public static float Bottom { get; private set; }
 
     private void OnGUI()
     {
-        if (!visible || lines.Count == 0)
+        if (!GameSettings.ShowNetStats || lines.Count == 0)
         {
             Bottom = 0f;
             return;
@@ -188,7 +187,7 @@ public class NetworkStatsOverlay : MonoBehaviour
         float scale = Screen.height / 540f;
         GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
 
-        // Hoogte uit de echte regelhoogte, anders valt de laatste regel eraf.
+        // Height from the real line height, otherwise the last line gets cut off.
         GUIStyle label = GUI.skin.label;
         float lineHeight = label.CalcHeight(new GUIContent("Ag"), 200f) + label.margin.vertical;
 

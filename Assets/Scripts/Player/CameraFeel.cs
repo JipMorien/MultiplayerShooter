@@ -1,9 +1,9 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-// Zit op PlayerCamera. Maakt lopen, landen en schieten voelbaar:
-// head bob, FOV-boost bij sprinten, een dip bij het landen en een kick bij schieten.
-// CameraHolder doet crouch en kijken, dus dit beweegt alleen de camera zelf.
+// Sits on PlayerCamera. Makes walking, landing and shooting feel physical:
+// head bob, an FOV boost when sprinting, a dip on landing and a kick when shooting.
+// CameraHolder handles crouching and looking, so this only moves the camera itself.
 public class CameraFeel : MonoBehaviour
 {
     [Header("Head bob")]
@@ -55,7 +55,7 @@ public class CameraFeel : MonoBehaviour
 
     private void LateUpdate()
     {
-        // Camera staat uit bij andere spelers.
+        // The camera is off for other players.
         if (!cam.enabled || controller == null)
             return;
 
@@ -113,6 +113,9 @@ public class CameraFeel : MonoBehaviour
             Keyboard.current != null &&
             Keyboard.current.leftShiftKey.isPressed &&
             speed > sprintSpeedThreshold;
+
+        // FOV from the options menu.
+        baseFov = GameSettings.Fov;
 
         float targetFov = baseFov + (sprinting ? sprintFovBoost : 0f);
         cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFov, dt * fovLerpSpeed);

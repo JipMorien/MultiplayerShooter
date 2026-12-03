@@ -1,8 +1,8 @@
 using Unity.Netcode.Components;
 
-// NetworkTransform waarbij de eigenaar (de speler zelf) zijn positie bepaalt.
-// Standaard is de server de baas over de positie; dan zou elke beweging
-// eerst langs de host moeten en voelt movement traag aan.
+// NetworkTransform where the owner (the player itself) decides its position.
+// By default the server owns the position; then every movement would
+// have to go through the host first and movement feels sluggish.
 public class ClientNetworkTransform : NetworkTransform
 {
     protected override bool OnIsServerAuthoritative()

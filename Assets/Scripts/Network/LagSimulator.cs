@@ -3,21 +3,21 @@ using Unity.Netcode.Transports.UTP;
 using Unity.Networking.Transport;
 using Unity.Networking.Transport.Utilities;
 
-// Simuleert een slechte verbinding (extra ping, jitter, pakketverlies),
-// zodat je op een lokaal netwerk kunt meten hoe het spel zich gedraagt
-// bij internet-omstandigheden. Kies een preset in het menu voor je host/joint.
+// Simulates a bad connection (extra ping, jitter, packet loss),
+// so you can measure on a local network how the game behaves
+// under internet conditions. Pick a preset in the menu before you host/join.
 //
-// De ingebouwde simulator van Unity Transport werkt in deze versie niet meer
-// zonder het Multiplayer Tools package, dus we bouwen de driver zelf,
-// met de standaard instellingen plus de simulator-stap.
+// Unity Transport's built-in simulator no longer works in this version
+// without the Multiplayer Tools package, so we build the driver ourselves,
+// with the default settings plus the simulator stage.
 public class LagSimulator : INetworkStreamDriverConstructor
 {
     public struct Preset
     {
         public string Name;
-        public int ExtraRttMs;   // extra ping heen en terug
-        public int JitterMs;     // willekeurige variatie per pakket
-        public int LossPercent;  // kans dat een pakket wegvalt, per richting
+        public int ExtraRttMs;   // extra round-trip ping
+        public int JitterMs;     // random variation per packet
+        public int LossPercent;  // chance a packet is dropped, per direction
 
         public Preset(string name, int extraRttMs, int jitterMs, int lossPercent)
         {
@@ -30,11 +30,11 @@ public class LagSimulator : INetworkStreamDriverConstructor
 
     public static readonly Preset[] Presets =
     {
-        new Preset("Uit", 0, 0, 0),
-        new Preset("Goed (50 ms)", 50, 5, 0),
-        new Preset("Matig (100 ms, 1%)", 100, 10, 1),
-        new Preset("Slecht (200 ms, 5%)", 200, 30, 5),
-        new Preset("Heel slecht (350 ms, 10%)", 350, 60, 10),
+        new Preset("Off", 0, 0, 0),
+        new Preset("Good (50 ms)", 50, 5, 0),
+        new Preset("Fair (100 ms, 1%)", 100, 10, 1),
+        new Preset("Bad (200 ms, 5%)", 200, 30, 5),
+        new Preset("Very bad (350 ms, 10%)", 350, 60, 10),
     };
 
     public static int PresetIndex { get; private set; }
@@ -46,7 +46,7 @@ public class LagSimulator : INetworkStreamDriverConstructor
         PresetIndex = (index % Presets.Length + Presets.Length) % Presets.Length;
     }
 
-    // Moet aangeroepen worden vlak voor StartHost/StartClient.
+    // Must be called right before StartHost/StartClient.
     public static void Apply()
     {
         UnityTransport.s_DriverConstructor = PresetIndex == 0 ? null : new LagSimulator();
@@ -72,8 +72,8 @@ public class LagSimulator : INetworkStreamDriverConstructor
         Preset preset = Current;
         NetworkSettings settings = transport.GetDefaultNetworkSettings();
 
-        // De vertraging geldt voor zowel verzenden als ontvangen,
-        // dus de helft per richting geeft de gekozen extra ping.
+        // The delay applies to both sending and receiving,
+        // so half per direction gives the chosen extra ping.
         settings.WithSimulatorStageParameters(
             maxPacketCount: 1000,
             mode: ApplyMode.AllPackets,
@@ -95,7 +95,7 @@ public class LagSimulator : INetworkStreamDriverConstructor
         reliableSequencedPipeline = driver.CreatePipeline(WithSimulator(reliableSequenced));
     }
 
-    // Simulator achteraan elke pipeline, net als Unity het zelf doet.
+    // Simulator at the end of every pipeline, just like Unity does itself.
     private static NativeArray<NetworkPipelineStageId> WithSimulator(NativeArray<NetworkPipelineStageId> stages)
     {
         NativeArray<NetworkPipelineStageId> result =

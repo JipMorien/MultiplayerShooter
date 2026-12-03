@@ -1,8 +1,13 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 
+// Opens and closes the in-game menu with Esc and turns your input off meanwhile.
+// The screen itself is InGameMenu; the old PauseMenu panel in the scene is no longer used.
 public class PauseMenuController : MonoBehaviour
 {
+    public static PauseMenuController Instance { get; private set; }
+
+    // Old panel from the scene, stays hidden.
     [SerializeField] private GameObject pauseMenu;
 
     [SerializeField] private PlayerMovement playerMovement;
@@ -11,20 +16,28 @@ public class PauseMenuController : MonoBehaviour
 
     private bool isOpen;
 
-    private void Start()
-    {
-        // Voor het joinen is er nog geen speler: alleen het menu verbergen,
-        // de cursor moet vrij blijven voor de Host/Join knoppen.
-        if (playerMovement == null)
-        {
-            pauseMenu.SetActive(false);
-            return;
-        }
+    public bool IsOpen => isOpen;
 
-        CloseMenu();
+    private void Awake()
+    {
+        Instance = this;
     }
 
-    // Wordt aangeroepen zodra de eigen speler gespawnd is.
+    private void Start()
+    {
+        if (pauseMenu != null)
+        {
+            pauseMenu.SetActive(false);
+        }
+    }
+
+    private void OnDestroy()
+    {
+        if (Instance == this)
+            Instance = null;
+    }
+
+    // Called as soon as your own player has spawned.
     public void Bind(
         PlayerMovement movement,
         PlayerLook look,
@@ -44,40 +57,54 @@ public class PauseMenuController : MonoBehaviour
 
         if (Keyboard.current.escapeKey.wasPressedThisFrame)
         {
-            if (isOpen)
-                CloseMenu();
-            else
+            if (!isOpen)
+            {
                 OpenMenu();
+            }
+            else if (InGameMenu.Instance == null || !InGameMenu.Instance.Back())
+            {
+                CloseMenu();
+            }
         }
     }
 
-    // In multiplayer gaat de game gewoon door, dit menu
-    // zet alleen je eigen input uit.
-    private void OpenMenu()
+    // In multiplayer the game keeps running, this menu
+    // only turns off your own input.
+    public void OpenMenu()
     {
         isOpen = true;
 
-        pauseMenu.SetActive(true);
+        if (InGameMenu.Instance != null)
+            InGameMenu.Instance.Show();
 
-        playerMovement.enabled = false;
-        playerLook.enabled = false;
-        weaponManager.enabled = false;
+        SetInput(false);
 
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
     }
 
-    private void CloseMenu()
+    public void CloseMenu()
     {
         isOpen = false;
 
-        pauseMenu.SetActive(false);
+        if (InGameMenu.Instance != null)
+            InGameMenu.Instance.Hide();
 
-        playerMovement.enabled = true;
-        playerLook.enabled = true;
-        weaponManager.enabled = true;
+        // Dead? Then PlayerRespawn turns input back on itself after the respawn.
+        NetworkPlayer local = NetworkPlayer.Local;
+        bool dead = local != null && local.Health.IsDead;
+
+        if (!dead)
+            SetInput(true);
 
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
+    }
+
+    private void SetInput(bool enabled)
+    {
+        if (playerMovement != null) playerMovement.enabled = enabled;
+        if (playerLook != null) playerLook.enabled = enabled;
+        if (weaponManager != null) weaponManager.enabled = enabled;
     }
 }

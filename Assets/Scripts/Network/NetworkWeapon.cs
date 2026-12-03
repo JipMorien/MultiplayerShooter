@@ -2,24 +2,24 @@ using Unity.Netcode;
 using Unity.Netcode.Components;
 using UnityEngine;
 
-// Zit op de root van de Player prefab, naast NetworkPlayer.
-// De eigenaar schiet lokaal (recoil, tracer, ammo), maar de host
-// beslist of het schot raak is en deelt de damage uit.
+// Sits on the root of the Player prefab, next to NetworkPlayer.
+// The owner shoots locally (recoil, tracer, ammo), but the host
+// decides whether the shot hits and deals the damage.
 public class NetworkWeapon : NetworkBehaviour
 {
-    [Header("Controle op de host")]
-    // Hoe ver het schot mag beginnen van waar de host de speler ziet.
-    // Ruim, want de host ziet de speler een paar honderd ms later.
+    [Header("Checks on the host")]
+    // How far from where the host sees the player a shot may start.
+    // Generous, because the host sees the player a few hundred ms late.
     [SerializeField] private float maxOriginOffset = 3f;
 
-    // Zoveel schoten mogen tegelijk binnenkomen (netwerk-jitter bundelt soms pakketjes).
+    // How many shots may arrive at once (network jitter sometimes bundles packets).
     [SerializeField] private float maxShotBurst = 3f;
 
-    // Voor het stats-overlay op de host.
+    // For the stats overlay on the host.
     public static int RejectedShots { get; private set; }
 
-    // Welke kit en welk wapen de eigenaar vasthoudt, zodat andere spelers
-    // het juiste wapen in de handen van de soldaat zien.
+    // Which kit and weapon the owner is holding, so other players
+    // see the right weapon in the soldier's hands.
     private readonly NetworkVariable<int> kitIndex = new NetworkVariable<int>(
         -1,
         NetworkVariableReadPermission.Everyone,
@@ -36,7 +36,7 @@ public class NetworkWeapon : NetworkBehaviour
     private NetworkPlayer networkPlayer;
     private Health health;
 
-    // Alleen op de host: fire rate bijhouden per speler.
+    // Host only: track fire rate per player.
     private float shotTokens;
     private float lastTokenTime;
 
@@ -73,7 +73,7 @@ public class NetworkWeapon : NetworkBehaviour
 
     private static string RejectedLine()
     {
-        return RejectedShots > 0 ? "Geweigerde schoten: " + RejectedShots : null;
+        return RejectedShots > 0 ? "Rejected shots: " + RejectedShots : null;
     }
 
     private void Update()
@@ -106,16 +106,16 @@ public class NetworkWeapon : NetworkBehaviour
         networkPlayer.AttachRemoteWeapon();
     }
 
-    // De client stuurt alleen waar hij schiet en met welk wapen.
-    // Damage, range en fire rate zoekt de host zelf op.
+    // The client only sends where it shoots and with which weapon.
+    // The host looks up damage, range and fire rate itself.
     public void RequestShot(
         Vector3 origin,
         Vector3 direction,
         KitData kit,
         int slot)
     {
-        // Andere spelers lopen bij jou achter door de interpolatie.
-        // Stuur mee welk moment je op je scherm zag.
+        // Other players lag behind on your screen because of interpolation.
+        // Send along which moment you saw on your screen.
         double viewTime =
             NetworkManager.ServerTime.Time -
             NetworkTransform.GetTickLatencyInSeconds();
@@ -123,7 +123,7 @@ public class NetworkWeapon : NetworkBehaviour
         ShootServerRpc(origin, direction, KitRegistry.IndexOf(kit), slot, viewTime);
     }
 
-    // Draait alleen op de host.
+    // Runs on the host only.
     [Rpc(SendTo.Server)]
     private void ShootServerRpc(
         Vector3 origin,
@@ -132,7 +132,7 @@ public class NetworkWeapon : NetworkBehaviour
         int slot,
         double viewTime)
     {
-        // Match afgelopen: niemand kan nog damage doen tot de nieuwe ronde.
+        // Match over: nobody can deal damage until the new round.
         if (NetworkPlayer.IsMatchOver)
             return;
 
@@ -141,14 +141,14 @@ public class NetworkWeapon : NetworkBehaviour
         if (!ValidateShot(weapon, origin, ref direction))
             return;
 
-        // Wie schiet, is niet meer beschermd (anders kun je vanaf je spawn kills halen).
+        // Shooting ends your protection (otherwise you could get kills from your spawn).
         networkPlayer.EndSpawnProtection();
 
         Vector3 endPoint = origin + direction * weapon.range;
 
-        // De host ziet de andere spelers zelf ook met interpolatie, dus het
-        // moment in de geschiedenis is viewTime + de eigen interpolatietijd.
-        // Voor de host zelf komt dit precies op "nu" uit (geen rewind).
+        // The host also sees the other players with interpolation, so the
+        // moment in the history is viewTime + its own interpolation time.
+        // For the host itself this comes out exactly at "now" (no rewind).
         double now = NetworkManager.ServerTime.Time;
         double rewindTime = viewTime + NetworkTransform.GetTickLatencyInSeconds();
 
@@ -172,8 +172,8 @@ public class NetworkWeapon : NetworkBehaviour
 
         foreach (RaycastHit hit in hits)
         {
-            // Op de host kan de schutter net iets anders staan dan bij
-            // de client, dus negeer de eigen collider.
+            // On the host the shooter can stand slightly differently than on
+            // the client, so ignore the shooter's own collider.
             if (hit.collider.transform.IsChildOf(transform))
                 continue;
 
@@ -185,7 +185,7 @@ public class NetworkWeapon : NetworkBehaviour
             NetworkPlayer victim =
                 target != null ? target.GetComponent<NetworkPlayer>() : null;
 
-            // Net gerespawnd: de kogel stopt wel, maar doet geen damage.
+            // Just respawned: the bullet stops, but deals no damage.
             if (victim != null && victim.IsSpawnProtected)
                 break;
 
@@ -204,7 +204,7 @@ public class NetworkWeapon : NetworkBehaviour
                 {
                     KillConfirmedRpc();
 
-                    // Alleen kills op spelers tellen voor het scoreboard, niet op de dummy.
+                    // Only kills on players count for the scoreboard, not on the dummy.
                     if (victim != null)
                     {
                         victim.AddDeath();
@@ -226,33 +226,33 @@ public class NetworkWeapon : NetworkBehaviour
         ShowShotRpc(endPoint);
     }
 
-    // Weigert schoten die niet kunnen kloppen: onbekend wapen, dood,
-    // vanaf een andere plek dan de speler, of sneller dan de fire rate.
+    // Rejects shots that can't be right: unknown weapon, dead,
+    // from somewhere other than the player, or faster than the fire rate.
     private bool ValidateShot(WeaponData weapon, Vector3 origin, ref Vector3 direction)
     {
         if (weapon == null)
-            return Reject("onbekend wapen");
+            return Reject("unknown weapon");
 
         if (health != null && health.IsDead)
-            return Reject("schutter is dood");
+            return Reject("shooter is dead");
 
         if (direction.sqrMagnitude < 0.0001f)
-            return Reject("geen richting");
+            return Reject("no direction");
 
         direction.Normalize();
 
         Vector3 eye = transform.position + Vector3.up * networkPlayer.PlayerMovement.StandingHeight * 0.8f;
 
         if (Vector3.Distance(origin, eye) > maxOriginOffset)
-            return Reject("schot van te ver weg");
+            return Reject("shot from too far away");
 
-        // Token bucket: vult bij met de fire rate van het wapen.
+        // Token bucket: refills at the weapon's fire rate.
         float now = Time.time;
         shotTokens = Mathf.Min(maxShotBurst, shotTokens + (now - lastTokenTime) * weapon.fireRate);
         lastTokenTime = now;
 
         if (shotTokens < 1f)
-            return Reject("sneller dan de fire rate");
+            return Reject("faster than the fire rate");
 
         shotTokens -= 1f;
         return true;
@@ -261,11 +261,11 @@ public class NetworkWeapon : NetworkBehaviour
     private bool Reject(string reason)
     {
         RejectedShots++;
-        Debug.LogWarning("Schot van client " + OwnerClientId + " geweigerd: " + reason);
+        Debug.LogWarning("Shot from client " + OwnerClientId + " rejected: " + reason);
         return false;
     }
 
-    // Hitmarker: de host bevestigt dat je raak schoot.
+    // Hitmarker: the host confirms that you hit.
     [Rpc(SendTo.Owner)]
     private void HitConfirmedRpc()
     {
@@ -275,7 +275,7 @@ public class NetworkWeapon : NetworkBehaviour
         }
     }
 
-    // Alleen de schutter krijgt te zien dat hij een kill heeft.
+    // Only the shooter gets to see that they got a kill.
     [Rpc(SendTo.Owner)]
     private void KillConfirmedRpc()
     {
@@ -285,8 +285,8 @@ public class NetworkWeapon : NetworkBehaviour
         }
     }
 
-    // Iedereen ziet de kill in de kill feed. De host stuurt de namen mee,
-    // zodat de dummy (geen speler) ook gewoon een naam heeft.
+    // Everyone sees the kill in the kill feed. The host sends the names along,
+    // so the dummy (not a player) also has a name.
     [Rpc(SendTo.Everyone)]
     private void KillFeedRpc(
         string killer,
@@ -299,7 +299,7 @@ public class NetworkWeapon : NetworkBehaviour
         KillFeed.Add(killer, weaponName, victim, me == killerId || me == victimId);
     }
 
-    // De schutter heeft het effect al lokaal gezien.
+    // The shooter already saw the effect locally.
     [Rpc(SendTo.NotOwner)]
     private void ShowShotRpc(Vector3 endPoint)
     {

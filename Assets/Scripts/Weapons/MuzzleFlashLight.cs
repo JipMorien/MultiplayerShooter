@@ -1,7 +1,7 @@
 using UnityEngine;
 
-// Zit op MuzzleFlash. Laat een lampje oplichten zolang de flash zichtbaar is,
-// zodat het wapen en de omgeving heel even oplichten bij een schot.
+// Sits on MuzzleFlash. Turns on a light while the flash is visible,
+// so the weapon and surroundings light up briefly on a shot.
 [RequireComponent(typeof(ParticleSystem))]
 public class MuzzleFlashLight : MonoBehaviour
 {

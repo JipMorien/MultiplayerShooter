@@ -1,8 +1,8 @@
 using UnityEngine;
 
-// Zit op de Canvas in de scene.
-// De speler wordt nu pas gespawnd als je host/joint, dus de HUD,
-// het pauzemenu en de kit-knoppen worden pas dan aan de speler gekoppeld.
+// Sits on the Canvas in the scene.
+// The player only spawns once you host/join, so the HUD,
+// pause menu and kit buttons are only hooked up to the player then.
 public class LocalPlayerBinder : MonoBehaviour
 {
     public static LocalPlayerBinder Instance { get; private set; }
@@ -11,7 +11,7 @@ public class LocalPlayerBinder : MonoBehaviour
     [SerializeField] private PauseMenuController pauseMenu;
     [SerializeField] private GameObject deathScreen;
 
-    // Camera die het level laat zien voordat je speler er is.
+    // Camera that shows the level before your player exists.
     [SerializeField] private GameObject sceneCamera;
 
     private WeaponManager localWeaponManager;
@@ -56,7 +56,7 @@ public class LocalPlayerBinder : MonoBehaviour
         hud.ShowKill();
     }
 
-    // De kit-knoppen roepen dit aan in plaats van direct de Player.
+    // The kit buttons call this instead of the Player directly.
     public void SelectKit(KitData kit)
     {
         if (localWeaponManager != null)

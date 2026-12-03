@@ -4,8 +4,8 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 
 // Menu: Tools > Create Spawnpoints
-// Kopieert de bestaande Spawnpoint naar vrije plekken op de vloer,
-// zo ver mogelijk uit elkaar. Ctrl+Z maakt het ongedaan.
+// Copies the existing Spawnpoint to free spots on the floor,
+// as far apart as possible. Ctrl+Z undoes it.
 public static class SpawnpointTool
 {
     private const int ExtraSpawnpoints = 4;
@@ -19,11 +19,11 @@ public static class SpawnpointTool
 
         if (original == null || level == null)
         {
-            Debug.LogError("Spawnpoint (tag Respawn) of Level niet gevonden.");
+            Debug.LogError("Spawnpoint (tag Respawn) or Level not found.");
             return;
         }
 
-        // Vloerhoogte = wat onder de bestaande spawnpoint ligt.
+        // Floor height = whatever is under the existing spawnpoint.
         float floorY = original.transform.position.y - 1f;
         if (Physics.Raycast(original.transform.position, Vector3.down, out RaycastHit floorHit, 10f))
         {
@@ -32,7 +32,7 @@ public static class SpawnpointTool
 
         Bounds bounds = GetBounds(level);
 
-        // Kandidaten: raster over het level, alleen plekken met vloer en ruimte.
+        // Candidates: grid over the level, only spots with floor and room.
         List<Vector3> candidates = new List<Vector3>();
 
         for (int x = 1; x < GridSize - 1; x++)
@@ -48,7 +48,7 @@ public static class SpawnpointTool
                 if (!Physics.Raycast(top, Vector3.down, out RaycastHit hit, bounds.size.y + 20f))
                     continue;
 
-                // Bovenop een muur of kist telt niet.
+                // On top of a wall or crate doesn't count.
                 if (Mathf.Abs(hit.point.y - floorY) > 0.5f)
                     continue;
 
@@ -67,7 +67,7 @@ public static class SpawnpointTool
             }
         }
 
-        // Steeds de plek kiezen die het verst van alle gekozen plekken ligt.
+        // Keep picking the spot that is furthest from all chosen spots.
         List<Vector3> chosen = new List<Vector3> { original.transform.position };
 
         for (int i = 0; i < ExtraSpawnpoints && candidates.Count > 0; i++)
@@ -96,7 +96,7 @@ public static class SpawnpointTool
             GameObject copy = Object.Instantiate(original, original.transform.parent);
             copy.name = "Spawnpoint (" + (i + 1) + ")";
 
-            // Kijk richting het midden van de map.
+            // Look towards the centre of the map.
             Vector3 toCenter = bounds.center - best;
             toCenter.y = 0f;
 
@@ -109,7 +109,7 @@ public static class SpawnpointTool
         }
 
         EditorSceneManager.MarkSceneDirty(original.scene);
-        Debug.Log((chosen.Count - 1) + " spawnpoints gemaakt. Vergeet niet de scene op te slaan.");
+        Debug.Log((chosen.Count - 1) + " spawnpoints created. Don't forget to save the scene.");
     }
 
     private static Bounds GetBounds(GameObject root)
