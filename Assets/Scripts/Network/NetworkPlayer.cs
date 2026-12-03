@@ -40,6 +40,27 @@ public class NetworkPlayer : NetworkBehaviour
         NetworkVariableWritePermission.Owner
     );
 
+    // --------------------
+    // Lag compensation: positie-geschiedenis, alleen op de host
+    // --------------------
+
+    private struct Pose
+    {
+        public double Time;
+        public Vector3 Position;
+        public Quaternion Rotation;
+        public float Height;
+    }
+
+    // 64 standen op 60 per seconde = ruim 1 seconde terug.
+    private const int HistorySize = 64;
+    private const double RecordInterval = 1.0 / 60.0;
+
+    private readonly Pose[] history = new Pose[HistorySize];
+    private int historyHead;
+    private int historyCount;
+    private Pose savedPose;
+
     // Aantal spelers in het spel, voor het stats-overlay.
     public static int SpawnedCount { get; private set; }
 
@@ -66,6 +87,11 @@ public class NetworkPlayer : NetworkBehaviour
     public override void OnNetworkSpawn()
     {
         SpawnedCount++;
+
+        if (IsServer)
+        {
+            LagCompensation.Register(this);
+        }
 
         health.DeathStateChanged += OnDeathStateChanged;
 
@@ -154,6 +180,85 @@ public class NetworkPlayer : NetworkBehaviour
         }
     }
 
+    // De host onthoudt waar elke speler stond, voor lag compensation.
+    private void LateUpdate()
+    {
+        if (!IsSpawned || !IsServer)
+            return;
+
+        double now = NetworkManager.ServerTime.Time;
+
+        if (historyCount > 0 && now - history[historyHead].Time < RecordInterval)
+            return;
+
+        historyHead = (historyHead + 1) % HistorySize;
+        historyCount = Mathf.Min(historyCount + 1, HistorySize);
+
+        history[historyHead] = CurrentPose(now);
+    }
+
+    private Pose CurrentPose(double time)
+    {
+        return new Pose
+        {
+            Time = time,
+            Position = transform.position,
+            Rotation = transform.rotation,
+            Height = controller.height
+        };
+    }
+
+    // Zet de hitbox op de stand van het gegeven tijdstip (tussen twee opnames in).
+    public bool RewindTo(double time)
+    {
+        if (historyCount == 0 || !controller.enabled)
+            return false;
+
+        // Van nieuw naar oud zoeken naar de eerste opname van voor dat tijdstip.
+        Pose newer = history[historyHead];
+
+        if (time >= newer.Time)
+            return false;
+
+        Pose older = newer;
+
+        for (int i = 1; i < historyCount; i++)
+        {
+            older = history[(historyHead - i + HistorySize) % HistorySize];
+
+            if (older.Time <= time)
+                break;
+
+            newer = older;
+        }
+
+        double span = newer.Time - older.Time;
+        float t = span > 0.0 ? (float)((time - older.Time) / span) : 0f;
+        t = Mathf.Clamp01(t);
+
+        savedPose = CurrentPose(0);
+
+        ApplyPose(
+            Vector3.Lerp(older.Position, newer.Position, t),
+            Quaternion.Slerp(older.Rotation, newer.Rotation, t),
+            t < 0.5f ? older.Height : newer.Height
+        );
+
+        return true;
+    }
+
+    public void RestorePose()
+    {
+        ApplyPose(savedPose.Position, savedPose.Rotation, savedPose.Height);
+    }
+
+    private void ApplyPose(Vector3 position, Quaternion rotation, float height)
+    {
+        transform.SetPositionAndRotation(position, rotation);
+        controller.height = height;
+        controller.center = new Vector3(0f, height / 2f, 0f);
+    }
+
     private void OnCrouchingChanged(bool previous, bool current)
     {
         if (soldier != null)
@@ -176,6 +281,8 @@ public class NetworkPlayer : NetworkBehaviour
     public override void OnNetworkDespawn()
     {
         SpawnedCount--;
+
+        LagCompensation.Unregister(this);
 
         health.DeathStateChanged -= OnDeathStateChanged;
         skinColor.OnValueChanged -= OnSkinColorChanged;

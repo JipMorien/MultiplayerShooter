@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 // Simpel menu om te hosten of te joinen. Zit naast de NetworkManager.
 // Later vervangen door het echte lobbyscherm.
@@ -22,6 +23,26 @@ public class ConnectionMenu : MonoBehaviour
         if (GetComponent<NetworkStatsOverlay>() == null)
         {
             gameObject.AddComponent<NetworkStatsOverlay>();
+        }
+
+        if (!NetworkStatsOverlay.ExtraLines.Contains(LagCompensation.StatusLine))
+        {
+            NetworkStatsOverlay.ExtraLines.Add(LagCompensation.StatusLine);
+        }
+    }
+
+    private void Update()
+    {
+        NetworkManager networkManager = NetworkManager.Singleton;
+
+        // F4: lag compensation aan/uit. De host doet de hit-controle, dus alleen daar.
+        if (Keyboard.current != null &&
+            Keyboard.current.f4Key.wasPressedThisFrame &&
+            networkManager != null &&
+            networkManager.IsServer)
+        {
+            LagCompensation.Enabled = !LagCompensation.Enabled;
+            Debug.Log("Lag compensation: " + (LagCompensation.Enabled ? "aan" : "uit"));
         }
     }
 

@@ -1,4 +1,5 @@
 using Unity.Netcode;
+using Unity.Netcode.Components;
 using UnityEngine;
 
 // Zit op de root van de Player prefab, naast NetworkPlayer.
@@ -113,7 +114,13 @@ public class NetworkWeapon : NetworkBehaviour
         KitData kit,
         int slot)
     {
-        ShootServerRpc(origin, direction, KitRegistry.IndexOf(kit), slot);
+        // Andere spelers lopen bij jou achter door de interpolatie.
+        // Stuur mee welk moment je op je scherm zag.
+        double viewTime =
+            NetworkManager.ServerTime.Time -
+            NetworkTransform.GetTickLatencyInSeconds();
+
+        ShootServerRpc(origin, direction, KitRegistry.IndexOf(kit), slot, viewTime);
     }
 
     // Draait alleen op de host.
@@ -122,7 +129,8 @@ public class NetworkWeapon : NetworkBehaviour
         Vector3 origin,
         Vector3 direction,
         int kit,
-        int slot)
+        int slot,
+        double viewTime)
     {
         WeaponData weapon = KitRegistry.GetWeapon(kit, slot);
 
@@ -131,8 +139,24 @@ public class NetworkWeapon : NetworkBehaviour
 
         Vector3 endPoint = origin + direction * weapon.range;
 
-        RaycastHit[] hits =
-            Physics.RaycastAll(origin, direction, weapon.range);
+        // De host ziet de andere spelers zelf ook met interpolatie, dus het
+        // moment in de geschiedenis is viewTime + de eigen interpolatietijd.
+        // Voor de host zelf komt dit precies op "nu" uit (geen rewind).
+        double now = NetworkManager.ServerTime.Time;
+        double rewindTime = viewTime + NetworkTransform.GetTickLatencyInSeconds();
+
+        RaycastHit[] hits;
+
+        LagCompensation.Rewind(rewindTime, now, networkPlayer);
+
+        try
+        {
+            hits = Physics.RaycastAll(origin, direction, weapon.range);
+        }
+        finally
+        {
+            LagCompensation.Restore();
+        }
 
         System.Array.Sort(
             hits,
