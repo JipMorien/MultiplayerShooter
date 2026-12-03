@@ -5,6 +5,7 @@ using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
 
 // Simpel menu om te hosten of te joinen. Zit naast de NetworkManager.
 // Later vervangen door het echte lobbyscherm.
@@ -13,11 +14,31 @@ public class ConnectionMenu : MonoBehaviour
     [SerializeField] private string address = "127.0.0.1";
     [SerializeField] private ushort port = 7777;
 
+    // Hoe lang meldingen als "speler 2 is weggegaan" in beeld blijven.
+    [SerializeField] private float noticeDuration = 4f;
+
+    // Blijven bewaard als de scene opnieuw geladen wordt na een disconnect.
+    private static string lastAddress;
+    private static string menuMessage;
+
+    private NetworkManager networkManager;
+    private bool wasConnected;
+    private string disconnectReason;
+    private bool returningToMenu;
+
+    private readonly List<string> notices = new List<string>();
+    private readonly List<float> noticeTimes = new List<float>();
+
     private void Awake()
     {
         // Anders pauzeert een build als je alt-tabt, en als de host dat doet
         // bevriest het spel voor iedereen.
         Application.runInBackground = true;
+
+        if (!string.IsNullOrEmpty(lastAddress))
+        {
+            address = lastAddress;
+        }
 
         // Stats-overlay (F3) en CSV-opname (F5), zonder dat de scene aangepast hoeft.
         if (GetComponent<NetworkStatsOverlay>() == null)
@@ -31,10 +52,30 @@ public class ConnectionMenu : MonoBehaviour
         }
     }
 
+    private void Start()
+    {
+        networkManager = NetworkManager.Singleton;
+
+        if (networkManager == null)
+            return;
+
+        networkManager.OnClientConnectedCallback += OnClientConnected;
+        networkManager.OnClientDisconnectCallback += OnClientDisconnected;
+        networkManager.OnClientStopped += OnClientStopped;
+    }
+
+    private void OnDestroy()
+    {
+        if (networkManager == null)
+            return;
+
+        networkManager.OnClientConnectedCallback -= OnClientConnected;
+        networkManager.OnClientDisconnectCallback -= OnClientDisconnected;
+        networkManager.OnClientStopped -= OnClientStopped;
+    }
+
     private void Update()
     {
-        NetworkManager networkManager = NetworkManager.Singleton;
-
         // F4: lag compensation aan/uit. De host doet de hit-controle, dus alleen daar.
         if (Keyboard.current != null &&
             Keyboard.current.f4Key.wasPressedThisFrame &&
@@ -44,12 +85,109 @@ public class ConnectionMenu : MonoBehaviour
             LagCompensation.Enabled = !LagCompensation.Enabled;
             Debug.Log("Lag compensation: " + (LagCompensation.Enabled ? "aan" : "uit"));
         }
+
+        // Oude meldingen weghalen.
+        for (int i = notices.Count - 1; i >= 0; i--)
+        {
+            if (Time.unscaledTime > noticeTimes[i])
+            {
+                notices.RemoveAt(i);
+                noticeTimes.RemoveAt(i);
+            }
+        }
     }
+
+    // --------------------
+    // Verbinding
+    // --------------------
+
+    private void OnClientConnected(ulong clientId)
+    {
+        if (clientId == networkManager.LocalClientId)
+        {
+            wasConnected = true;
+        }
+        else if (networkManager.IsServer)
+        {
+            AddNotice("Speler " + clientId + " is gejoind");
+        }
+    }
+
+    private void OnClientDisconnected(ulong clientId)
+    {
+        // Op de host: iemand anders is weggegaan. Netcode ruimt zijn speler zelf op.
+        if (networkManager.IsServer && clientId != NetworkManager.ServerClientId)
+        {
+            AddNotice("Speler " + clientId + " heeft het spel verlaten");
+            return;
+        }
+
+        // Op de client: de reden bewaren voordat Netcode afsluit.
+        disconnectReason = networkManager.DisconnectReason;
+    }
+
+    // Gaat af als deze pc stopt met hosten of de verbinding kwijt is.
+    private void OnClientStopped(bool wasHost)
+    {
+        if (returningToMenu)
+            return;
+
+        if (wasHost)
+        {
+            menuMessage = "Je bent gestopt met hosten.";
+        }
+        else if (!wasConnected)
+        {
+            menuMessage =
+                "Kon niet verbinden met " + address + ":" + port + ".\n" +
+                "Klopt het IP, host de ander al, en laat de firewall het spel door?";
+        }
+        else
+        {
+            menuMessage = string.IsNullOrEmpty(disconnectReason)
+                ? "De verbinding met de host is verbroken."
+                : "Verbinding verbroken: " + disconnectReason;
+        }
+
+        ReturnToMenu();
+    }
+
+    // De scene opnieuw laden is de simpelste manier om alles netjes te resetten
+    // (HUD, camera, spelers). De NetworkManager overleeft een scene load, dus die
+    // eerst weggooien, anders staan er straks twee.
+    private void ReturnToMenu()
+    {
+        returningToMenu = true;
+
+        if (networkManager != null && networkManager.IsListening)
+        {
+            networkManager.Shutdown();
+        }
+
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+
+        if (networkManager != null)
+        {
+            Destroy(networkManager.gameObject);
+        }
+
+        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+    }
+
+    private void AddNotice(string text)
+    {
+        Debug.Log(text);
+        notices.Add(text);
+        noticeTimes.Add(Time.unscaledTime + noticeDuration);
+    }
+
+    // --------------------
+    // Menu
+    // --------------------
 
     private void OnGUI()
     {
-        NetworkManager networkManager = NetworkManager.Singleton;
-
         if (networkManager == null)
             return;
 
@@ -68,6 +206,8 @@ public class ConnectionMenu : MonoBehaviour
             {
                 GUILayout.Label("Deel: " + ip);
             }
+
+            DrawLeaveButton("Stop met hosten");
         }
         else if (networkManager.IsClient)
         {
@@ -76,17 +216,26 @@ public class ConnectionMenu : MonoBehaviour
                     ? "Verbonden met " + address
                     : "Verbinden met " + address + "..."
             );
+
+            DrawLeaveButton(networkManager.IsConnectedClient ? "Verlaten" : "Annuleren");
         }
         else
         {
+            if (!string.IsNullOrEmpty(menuMessage))
+            {
+                GUILayout.Box(menuMessage);
+            }
+
             GUILayout.Label("Listen server prototype");
             GUILayout.Label("Host IP:");
             address = GUILayout.TextField(address);
 
             if (GUILayout.Button("Host"))
             {
+                menuMessage = null;
+
                 // Luister op alle netwerkkaarten zodat andere pc's kunnen joinen.
-                GetTransport(networkManager)
+                GetTransport()
                     .SetConnectionData("127.0.0.1", port, "0.0.0.0");
 
                 networkManager.StartHost();
@@ -94,14 +243,34 @@ public class ConnectionMenu : MonoBehaviour
 
             if (GUILayout.Button("Join"))
             {
-                GetTransport(networkManager)
+                menuMessage = null;
+                lastAddress = address;
+
+                GetTransport()
                     .SetConnectionData(address, port);
 
                 networkManager.StartClient();
             }
         }
 
+        foreach (string notice in notices)
+        {
+            GUILayout.Box(notice);
+        }
+
         GUILayout.EndArea();
+    }
+
+    // Alleen zichtbaar als de muis vrij is (pauzemenu open of nog aan het verbinden).
+    private void DrawLeaveButton(string label)
+    {
+        if (Cursor.lockState == CursorLockMode.Locked)
+            return;
+
+        if (GUILayout.Button(label, GUILayout.Width(140f)))
+        {
+            ReturnToMenu();
+        }
     }
 
     private List<string> localAddresses;
@@ -134,7 +303,7 @@ public class ConnectionMenu : MonoBehaviour
         return localAddresses;
     }
 
-    private UnityTransport GetTransport(NetworkManager networkManager)
+    private UnityTransport GetTransport()
     {
         return networkManager.GetComponent<UnityTransport>();
     }
