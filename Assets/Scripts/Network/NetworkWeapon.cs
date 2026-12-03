@@ -189,6 +189,15 @@ public class NetworkWeapon : NetworkBehaviour
                 if (wasAlive && target.IsDead)
                 {
                     KillConfirmedRpc();
+
+                    // Alleen kills op spelers tellen voor het scoreboard, niet op de dummy.
+                    NetworkPlayer victim = target.GetComponent<NetworkPlayer>();
+
+                    if (victim != null)
+                    {
+                        victim.AddDeath();
+                        networkPlayer.AddKill();
+                    }
                 }
             }
 

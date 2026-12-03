@@ -46,6 +46,12 @@ public class ConnectionMenu : MonoBehaviour
             gameObject.AddComponent<NetworkStatsOverlay>();
         }
 
+        // Scoreboard (Tab).
+        if (GetComponent<Scoreboard>() == null)
+        {
+            gameObject.AddComponent<Scoreboard>();
+        }
+
         if (!NetworkStatsOverlay.ExtraLines.Contains(LagCompensation.StatusLine))
         {
             NetworkStatsOverlay.ExtraLines.Add(LagCompensation.StatusLine);

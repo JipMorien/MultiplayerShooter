@@ -64,6 +64,44 @@ public class NetworkPlayer : NetworkBehaviour
     // Aantal spelers in het spel, voor het stats-overlay.
     public static int SpawnedCount { get; private set; }
 
+    // Alle spelers in het spel, voor het scoreboard.
+    public static readonly List<NetworkPlayer> All = new List<NetworkPlayer>();
+
+    // --------------------
+    // Score: alleen de host past dit aan
+    // --------------------
+
+    private readonly NetworkVariable<int> kills = new NetworkVariable<int>();
+    private readonly NetworkVariable<int> deaths = new NetworkVariable<int>();
+
+    // De host meet de ping van elke client en deelt die met iedereen.
+    private readonly NetworkVariable<int> pingMs = new NetworkVariable<int>();
+    private float nextPingUpdate;
+
+    public int Kills => kills.Value;
+    public int Deaths => deaths.Value;
+    public int PingMs => pingMs.Value;
+    public string DisplayName => "Speler " + OwnerClientId;
+
+    public void AddKill()
+    {
+        if (IsServer)
+            kills.Value++;
+    }
+
+    public void AddDeath()
+    {
+        if (IsServer)
+            deaths.Value++;
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics()
+    {
+        All.Clear();
+        SpawnedCount = 0;
+    }
+
     public PlayerMovement PlayerMovement => playerMovement;
     public PlayerLook PlayerLook => playerLook;
     public WeaponManager WeaponManager => weaponManager;
@@ -87,6 +125,7 @@ public class NetworkPlayer : NetworkBehaviour
     public override void OnNetworkSpawn()
     {
         SpawnedCount++;
+        All.Add(this);
 
         if (IsServer)
         {
@@ -161,6 +200,12 @@ public class NetworkPlayer : NetworkBehaviour
         if (!IsSpawned)
             return;
 
+        if (IsServer && Time.unscaledTime >= nextPingUpdate)
+        {
+            UpdatePing();
+            nextPingUpdate = Time.unscaledTime + 1f;
+        }
+
         if (IsOwner)
         {
             if (crouching.Value != playerMovement.IsCrouching)
@@ -178,6 +223,21 @@ public class NetworkPlayer : NetworkBehaviour
         {
             soldier.SetAimPitch(lookPitch.Value);
         }
+    }
+
+    // De host zelf heeft geen ping; voor clients vraagt de host het aan de transport.
+    private void UpdatePing()
+    {
+        int ping = 0;
+
+        if (OwnerClientId != NetworkManager.ServerClientId &&
+            NetworkManager.NetworkConfig.NetworkTransport is Unity.Netcode.Transports.UTP.UnityTransport transport)
+        {
+            ping = (int)transport.GetCurrentRtt(OwnerClientId);
+        }
+
+        if (pingMs.Value != ping)
+            pingMs.Value = ping;
     }
 
     // De host onthoudt waar elke speler stond, voor lag compensation.
@@ -281,6 +341,7 @@ public class NetworkPlayer : NetworkBehaviour
     public override void OnNetworkDespawn()
     {
         SpawnedCount--;
+        All.Remove(this);
 
         LagCompensation.Unregister(this);
 
