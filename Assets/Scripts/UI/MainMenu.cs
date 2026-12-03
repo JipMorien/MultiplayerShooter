@@ -46,7 +46,8 @@ public class MainMenu : MonoBehaviour
         if (visible != wasVisible)
         {
             canvas.gameObject.SetActive(visible);
-            SetHudVisible(!visible);
+            // Server without a player: nothing to show health or ammo for.
+            SetHudVisible(!visible && !Connection.IsServerOnly);
             wasVisible = visible;
         }
 
@@ -251,6 +252,10 @@ public class MainMenu : MonoBehaviour
 
         UIFactory.Spacer(t, 10f);
         UIFactory.Button(t, "START", () => Connection?.Host(), true);
+
+        // For testing a dedicated server on your own PC: this window only runs
+        // the server, and you join it from a second window.
+        UIFactory.Button(t, "SERVER ONLY (NO PLAYER)", () => Connection?.StartServerOnly(), false, 50f, 20f);
         UIFactory.Button(t, "BACK", () => ShowPage(MainMenu.Page.Main));
 
         return page;

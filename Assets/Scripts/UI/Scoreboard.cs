@@ -15,7 +15,7 @@ public class Scoreboard : MonoBehaviour
     // Open with Tab, and always on the end screen of a match.
     private bool IsOpen =>
         NetworkPlayer.All.Count > 0 &&
-        (NetworkPlayer.IsMatchOver ||
+        (MatchManager.IsMatchOver ||
          (Keyboard.current != null && Keyboard.current.tabKey.isPressed));
 
     private void OnGUI()

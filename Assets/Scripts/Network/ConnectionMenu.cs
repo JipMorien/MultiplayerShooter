@@ -61,6 +61,9 @@ public class ConnectionMenu : MonoBehaviour
 
     public bool IsHost => networkManager != null && networkManager.IsServer;
 
+    // Server without its own player: dedicated server, or "server only" from the menu.
+    public bool IsServerOnly => networkManager != null && networkManager.IsServer && !networkManager.IsHost;
+
     private void Awake()
     {
         Instance = this;
@@ -76,6 +79,19 @@ public class ConnectionMenu : MonoBehaviour
             : PlayerPrefs.GetString(AddressKey, address);
 
         PlayerName = PlayerPrefs.GetString(PlayerNameKey, "");
+
+        if (ServerSettings.Port != 0)
+            port = ServerSettings.Port;
+
+        if (ServerSettings.LagCompensationOff)
+            LagCompensation.Enabled = false;
+
+        // A headless server has no screen: only the stats (for the CSV recording).
+        if (ServerSettings.IsDedicated)
+        {
+            AddIfMissing<NetworkStatsOverlay>();
+            return;
+        }
 
         AddIfMissing<MainMenu>();
         AddIfMissing<InGameMenu>();
@@ -114,6 +130,12 @@ public class ConnectionMenu : MonoBehaviour
         networkManager.OnClientConnectedCallback += OnClientConnected;
         networkManager.OnClientDisconnectCallback += OnClientDisconnected;
         networkManager.OnClientStopped += OnClientStopped;
+        networkManager.OnServerStopped += OnServerStopped;
+
+        if (ServerSettings.IsDedicated && !networkManager.IsListening)
+        {
+            StartServerOnly();
+        }
     }
 
     private void OnDestroy()
@@ -127,6 +149,7 @@ public class ConnectionMenu : MonoBehaviour
         networkManager.OnClientConnectedCallback -= OnClientConnected;
         networkManager.OnClientDisconnectCallback -= OnClientDisconnected;
         networkManager.OnClientStopped -= OnClientStopped;
+        networkManager.OnServerStopped -= OnServerStopped;
     }
 
     private void Update()
@@ -169,6 +192,47 @@ public class ConnectionMenu : MonoBehaviour
         GetTransport().SetConnectionData("127.0.0.1", port, "0.0.0.0");
 
         networkManager.StartHost();
+    }
+
+    // Dedicated server: the server runs the game, but nobody plays on it.
+    // Everyone (you too) joins as a client, so everyone has the same delay to the server.
+    public void StartServerOnly()
+    {
+        if (networkManager == null || networkManager.IsListening)
+            return;
+
+        menuMessage = null;
+        LagSimulator.Apply();
+
+        GetTransport().SetConnectionData("0.0.0.0", port, "0.0.0.0");
+
+        if (ServerSettings.IsDedicated)
+        {
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = ServerSettings.TargetFps;
+        }
+
+        if (!networkManager.StartServer())
+        {
+            Debug.LogError("Could not start the server on port " + port + ". Is the port already in use?");
+
+            if (Application.isBatchMode)
+                Application.Quit(1);
+
+            return;
+        }
+
+        Debug.Log("Dedicated server listening on UDP port " + port +
+                  " (tick rate " + networkManager.NetworkConfig.TickRate + " Hz, " +
+                  "lag compensation " + (LagCompensation.Enabled ? "on" : "off") + ")");
+
+        if (ServerSettings.IsDedicated)
+        {
+            NetworkStatsOverlay stats = GetComponent<NetworkStatsOverlay>();
+
+            if (stats != null)
+                stats.StartRecording(ServerSettings.StatsDir);
+        }
     }
 
     public void Join()
@@ -256,6 +320,24 @@ public class ConnectionMenu : MonoBehaviour
         ReturnToMenu();
     }
 
+    // Only for a server without its own player (with a player, OnClientStopped handles it).
+    private void OnServerStopped(bool wasHost)
+    {
+        if (wasHost || returningToMenu)
+            return;
+
+        Debug.Log("Server stopped.");
+
+        if (Application.isBatchMode)
+        {
+            Application.Quit();
+            return;
+        }
+
+        menuMessage = "You stopped the server.";
+        ReturnToMenu();
+    }
+
     // Reloading the scene is the simplest way to reset everything cleanly
     // (HUD, camera, players). The NetworkManager survives a scene load, so
     // destroy it first, otherwise there will be two.
@@ -307,6 +389,9 @@ public class ConnectionMenu : MonoBehaviour
     // Notices top left, only while playing.
     private void OnGUI()
     {
+        if (IsServerOnly)
+            DrawServerPanel();
+
         if (notices.Count == 0 || !IsInGame)
             return;
 
@@ -325,6 +410,31 @@ public class ConnectionMenu : MonoBehaviour
         {
             GUILayout.Label(notice, noticeStyle);
         }
+
+        GUILayout.EndArea();
+    }
+
+    // Small panel bottom left when this window is a server without a player.
+    private void DrawServerPanel()
+    {
+        float scale = Screen.height / 540f;
+        GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
+
+        // Which address to type in Join game: this PC itself, or this PC on the network.
+        List<string> addresses = GetLocalAddresses();
+
+        float height = 126f + addresses.Count * 22f;
+        GUILayout.BeginArea(new Rect(10f, Screen.height / scale - height - 10f, 260f, height), GUI.skin.box);
+        GUILayout.Label("Dedicated server  -  UDP port " + port);
+        GUILayout.Label("Players: " + NetworkPlayer.SpawnedCount);
+        GUILayout.Label("Join from this PC:  127.0.0.1");
+        GUILayout.Label("Join from another PC:");
+
+        foreach (string address in addresses)
+            GUILayout.Label("   " + address);
+
+        if (GUILayout.Button("Stop server"))
+            Leave();
 
         GUILayout.EndArea();
     }

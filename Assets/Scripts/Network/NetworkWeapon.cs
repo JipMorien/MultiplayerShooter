@@ -52,7 +52,7 @@ public class NetworkWeapon : NetworkBehaviour
         shotTokens = maxShotBurst;
         lastTokenTime = Time.time;
 
-        if (IsServer && IsHost && !NetworkStatsOverlay.ExtraLines.Contains(RejectedLine))
+        if (IsServer && !NetworkStatsOverlay.ExtraLines.Contains(RejectedLine))
         {
             NetworkStatsOverlay.ExtraLines.Add(RejectedLine);
         }
@@ -133,7 +133,7 @@ public class NetworkWeapon : NetworkBehaviour
         double viewTime)
     {
         // Match over: nobody can deal damage until the new round.
-        if (NetworkPlayer.IsMatchOver)
+        if (MatchManager.IsMatchOver)
             return;
 
         WeaponData weapon = KitRegistry.GetWeapon(kit, slot);

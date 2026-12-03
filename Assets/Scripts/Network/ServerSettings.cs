@@ -1,0 +1,102 @@
+using System;
+using System.Globalization;
+using System.IO;
+using UnityEngine;
+
+// Settings for a dedicated server, read from the command line. Example:
+//   ./Server.x86_64 -port 7777 -killsToWin 20 -matchLength 600 -fps 60
+// A Dedicated Server build always runs in batch mode (no window), and then
+// the game starts as a server by itself. -server does the same in a normal build.
+public static class ServerSettings
+{
+    private static bool parsed;
+
+    private static bool server;
+    private static ushort port;
+    private static int killsToWin;
+    private static float matchLength;
+    private static int targetFps = 60;
+    private static string statsDir;
+    private static bool lagCompOff;
+
+    // Start as a dedicated server (no player, no menus).
+    public static bool IsDedicated { get { Parse(); return server; } }
+
+    // 0 = use the port from the scene.
+    public static ushort Port { get { Parse(); return port; } }
+
+    // 0 = use the value from MatchManager in the scene.
+    public static int KillsToWin { get { Parse(); return killsToWin; } }
+    public static float MatchLength { get { Parse(); return matchLength; } }
+
+    // Without a cap a headless server runs as fast as it can and eats a whole CPU core.
+    public static int TargetFps { get { Parse(); return targetFps; } }
+
+    public static bool LagCompensationOff { get { Parse(); return lagCompOff; } }
+
+    // Where the server writes its CSV measurements: next to the executable by default.
+    public static string StatsDir
+    {
+        get
+        {
+            Parse();
+
+            if (!string.IsNullOrEmpty(statsDir))
+                return statsDir;
+
+            return Path.Combine(Path.GetDirectoryName(Application.dataPath) ?? ".", "stats");
+        }
+    }
+
+    private static void Parse()
+    {
+        if (parsed)
+            return;
+
+        parsed = true;
+        server = Application.isBatchMode;
+
+        string[] args = Environment.GetCommandLineArgs();
+
+        for (int i = 0; i < args.Length; i++)
+        {
+            string arg = args[i].ToLowerInvariant();
+            string next = i + 1 < args.Length ? args[i + 1] : null;
+
+            switch (arg)
+            {
+                case "-server":
+                    server = true;
+                    break;
+
+                case "-port":
+                    if (ushort.TryParse(next, out ushort p))
+                        port = p;
+                    break;
+
+                case "-killstowin":
+                    if (int.TryParse(next, out int k))
+                        killsToWin = Mathf.Max(1, k);
+                    break;
+
+                case "-matchlength":
+                    if (float.TryParse(next, NumberStyles.Float, CultureInfo.InvariantCulture, out float m))
+                        matchLength = Mathf.Max(10f, m);
+                    break;
+
+                case "-fps":
+                    if (int.TryParse(next, out int f))
+                        targetFps = Mathf.Clamp(f, 10, 1000);
+                    break;
+
+                case "-statsdir":
+                    statsDir = next;
+                    break;
+
+                case "-nolagcomp":
+                    lagCompOff = true;
+                    break;
+            }
+        }
+    }
+}

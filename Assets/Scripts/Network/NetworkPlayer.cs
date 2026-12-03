@@ -69,110 +69,20 @@ public class NetworkPlayer : NetworkBehaviour
     public static readonly List<NetworkPlayer> All = new List<NetworkPlayer>();
 
     // --------------------
-    // Match: first to X kills or until time runs out, then a winner and a new round.
-    // On a listen server the host's player exists as long as the game does,
-    // so the match state lives on that player (no extra object needed in the scene).
+    // New round (the match itself lives in MatchManager)
     // --------------------
 
-    [Header("Match (only the host's values count)")]
-    [SerializeField] private int killsToWin = 15;
-    [SerializeField] private float matchLength = 300f;
-    [SerializeField] private float endScreenTime = 8f;
-
-    private readonly NetworkVariable<double> matchEndTime = new NetworkVariable<double>();
-    private readonly NetworkVariable<double> restartTime = new NetworkVariable<double>();
-    private readonly NetworkVariable<bool> matchOver = new NetworkVariable<bool>();
-    private readonly NetworkVariable<FixedString32Bytes> winnerName = new NetworkVariable<FixedString32Bytes>();
-    private readonly NetworkVariable<int> matchKillsToWin = new NetworkVariable<int>();
-
-    // The host's player, which holds the match state.
-    public static NetworkPlayer Host
+    // Server only: reset score, full health, spawn protection and a new spawnpoint.
+    public void ResetForNewRound()
     {
-        get
-        {
-            foreach (NetworkPlayer player in All)
-            {
-                if (player != null && player.OwnerClientId == NetworkManager.ServerClientId)
-                    return player;
-            }
-
-            return null;
-        }
-    }
-
-    public static bool IsMatchOver => Host != null && Host.matchOver.Value;
-
-    public bool MatchOver => matchOver.Value;
-    public string WinnerName => winnerName.Value.ToString();
-    public int KillsToWin => matchKillsToWin.Value;
-    public float MatchTimeLeft => Mathf.Max(0f, (float)(matchEndTime.Value - NetworkManager.ServerTime.Time));
-    public float RestartIn => Mathf.Max(0f, (float)(restartTime.Value - NetworkManager.ServerTime.Time));
-
-    private void StartMatch()
-    {
-        matchKillsToWin.Value = killsToWin;
-        matchEndTime.Value = NetworkManager.ServerTime.Time + matchLength;
-        matchOver.Value = false;
-        winnerName.Value = default;
-    }
-
-    // Host only, every frame.
-    private void UpdateMatch()
-    {
-        double now = NetworkManager.ServerTime.Time;
-
-        if (matchOver.Value)
-        {
-            if (now >= restartTime.Value)
-                RestartMatch();
-
-            return;
-        }
-
-        NetworkPlayer best = null;
-
-        foreach (NetworkPlayer player in All)
-        {
-            if (player == null)
-                continue;
-
-            if (best == null ||
-                player.Kills > best.Kills ||
-                (player.Kills == best.Kills && player.Deaths < best.Deaths))
-            {
-                best = player;
-            }
-        }
-
-        bool reachedKills = best != null && best.Kills >= killsToWin;
-
-        if (!reachedKills && now < matchEndTime.Value)
+        if (!IsServer)
             return;
 
-        FixedString32Bytes winner = default;
-        winner.CopyFromTruncated(best != null && best.Kills > 0 ? best.DisplayName : "Nobody");
-
-        winnerName.Value = winner;
-        matchOver.Value = true;
-        restartTime.Value = now + endScreenTime;
-    }
-
-    // Reset scores, everyone to a spawnpoint with full health and ammo.
-    private void RestartMatch()
-    {
-        foreach (NetworkPlayer player in All)
-        {
-            if (player == null)
-                continue;
-
-            player.kills.Value = 0;
-            player.deaths.Value = 0;
-            player.health.RestoreFullHealth();
-            player.StartSpawnProtection();
-            player.NewRoundRpc();
-        }
-
-        StartMatch();
+        kills.Value = 0;
+        deaths.Value = 0;
+        health.RestoreFullHealth();
+        StartSpawnProtection();
+        NewRoundRpc();
     }
 
     // The owner moves itself (ClientNetworkTransform) and gets a full kit.
@@ -198,7 +108,7 @@ public class NetworkPlayer : NetworkBehaviour
 
     public bool IsSpawnProtected => spawnProtected.Value;
 
-    // Host only.
+    // Server only.
     private void StartSpawnProtection()
     {
         protectedUntil = Time.time + spawnProtectionTime;
@@ -350,12 +260,6 @@ public class NetworkPlayer : NetworkBehaviour
         {
             LagCompensation.Register(this);
             StartSpawnProtection();
-
-            // The host starts the first match as soon as its own player exists.
-            if (IsOwner)
-            {
-                StartMatch();
-            }
         }
 
         spawnProtected.OnValueChanged += OnSpawnProtectedChanged;
@@ -431,11 +335,6 @@ public class NetworkPlayer : NetworkBehaviour
     {
         if (!IsSpawned)
             return;
-
-        if (IsServer && IsOwner)
-        {
-            UpdateMatch();
-        }
 
         if (IsServer && spawnProtected.Value && Time.time >= protectedUntil)
         {

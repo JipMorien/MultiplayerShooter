@@ -43,6 +43,7 @@ public class NetworkStatsOverlay : MonoBehaviour
 
         frames++;
         frameTime += Time.unscaledDeltaTime;
+        maxFrameTime = Mathf.Max(maxFrameTime, Time.unscaledDeltaTime);
 
         if (Time.unscaledTime >= nextSample)
         {
@@ -51,11 +52,21 @@ public class NetworkStatsOverlay : MonoBehaviour
         }
     }
 
+    // Slowest frame since the last sample: on a server this shows load spikes
+    // that the average fps hides.
+    private float maxFrameTime;
+
+    // A headless server has no screen, so it prints a short summary to its log.
+    private const float ConsoleSummaryInterval = 10f;
+    private float nextConsoleSummary;
+
     private void Sample()
     {
         float fps = frameTime > 0f ? frames / frameTime : 0f;
+        float maxFrameMs = maxFrameTime * 1000f;
         frames = 0;
         frameTime = 0f;
+        maxFrameTime = 0f;
 
         lines.Clear();
 
@@ -123,12 +134,23 @@ public class NetworkStatsOverlay : MonoBehaviour
                 (Time.unscaledTime - csvStartTime).ToString("F2", CultureInfo.InvariantCulture),
                 role,
                 fps.ToString("F1", CultureInfo.InvariantCulture),
+                maxFrameMs.ToString("F1", CultureInfo.InvariantCulture),
                 avgRtt.ToString("F1", CultureInfo.InvariantCulture),
                 NetworkPlayer.SpawnedCount.ToString(CultureInfo.InvariantCulture),
                 interpMs.ToString("F1", CultureInfo.InvariantCulture),
                 LagSimulator.Current.ExtraRttMs.ToString(CultureInfo.InvariantCulture),
                 LagSimulator.Current.LossPercent.ToString(CultureInfo.InvariantCulture),
                 LagCompensation.Enabled ? "1" : "0"));
+        }
+
+        if (Application.isBatchMode && Time.unscaledTime >= nextConsoleSummary)
+        {
+            nextConsoleSummary = Time.unscaledTime + ConsoleSummaryInterval;
+
+            Debug.Log("[stats] players " + NetworkPlayer.SpawnedCount +
+                      ", " + Mathf.RoundToInt(fps) + " fps" +
+                      ", max frame " + maxFrameMs.ToString("F1", CultureInfo.InvariantCulture) + " ms" +
+                      ", avg ping " + (rttCount > 0 ? Mathf.RoundToInt(avgRtt) + " ms" : "-"));
         }
     }
 
@@ -140,18 +162,31 @@ public class NetworkStatsOverlay : MonoBehaviour
             return;
         }
 
+        StartRecording(Application.persistentDataPath);
+    }
+
+    // Also called by a dedicated server on startup, so it measures the whole time it runs.
+    public void StartRecording(string folder)
+    {
+        if (csv != null)
+            return;
+
         string role = "offline";
         NetworkManager nm = NetworkManager.Singleton;
 
         if (nm != null && nm.IsListening)
             role = nm.IsHost ? "host" : nm.IsServer ? "server" : "client";
 
+        Directory.CreateDirectory(folder);
+
         csvPath = Path.Combine(
-            Application.persistentDataPath,
+            folder,
             "netstats_" + role + "_" + System.DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".csv");
 
-        csv = new StreamWriter(csvPath);
-        csv.WriteLine("time_s,role,fps,rtt_ms,players,interp_ms,sim_rtt_ms,sim_loss_pct,lag_comp");
+        // Write every line straight away: a server is usually stopped with a kill,
+        // and then everything still in the buffer would be lost.
+        csv = new StreamWriter(csvPath) { AutoFlush = true };
+        csv.WriteLine("time_s,role,fps,max_frame_ms,rtt_ms,players,interp_ms,sim_rtt_ms,sim_loss_pct,lag_comp");
         csvStartTime = Time.unscaledTime;
 
         Debug.Log("Netstats recording started: " + csvPath);

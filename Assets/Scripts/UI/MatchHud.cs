@@ -13,9 +13,9 @@ public class MatchHud : MonoBehaviour
 
     private void OnGUI()
     {
-        NetworkPlayer host = NetworkPlayer.Host;
+        MatchManager match = MatchManager.Instance;
 
-        if (host == null || NetworkPlayer.Local == null)
+        if (match == null || !match.IsSpawned || NetworkPlayer.Local == null)
             return;
 
         CreateStyles();
@@ -24,34 +24,34 @@ public class MatchHud : MonoBehaviour
         GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
         float screenWidth = Screen.width / scale;
 
-        if (host.MatchOver)
+        if (match.MatchOver)
         {
-            DrawEndScreen(host, screenWidth);
+            DrawEndScreen(match, screenWidth);
             return;
         }
 
-        int seconds = Mathf.CeilToInt(host.MatchTimeLeft);
+        int seconds = Mathf.CeilToInt(match.MatchTimeLeft);
         string time = (seconds / 60) + ":" + (seconds % 60).ToString("00");
 
         // Last 30 seconds in red.
         timerStyle.normal.textColor = seconds <= 30 ? new Color(1f, 0.4f, 0.3f) : Color.white;
 
         GUI.Label(new Rect(0f, 8f, screenWidth, 30f), time, timerStyle);
-        GUI.Label(new Rect(0f, 34f, screenWidth, 20f), "First to " + host.KillsToWin + " kills", goalStyle);
+        GUI.Label(new Rect(0f, 34f, screenWidth, 20f), "First to " + match.KillsToWin + " kills", goalStyle);
     }
 
     // The scoreboard (Scoreboard.cs) shows below it automatically on the end screen.
-    private void DrawEndScreen(NetworkPlayer host, float screenWidth)
+    private void DrawEndScreen(MatchManager match, float screenWidth)
     {
-        bool youWon = host.WinnerName == NetworkPlayer.Local.DisplayName;
+        bool youWon = match.WinnerName == NetworkPlayer.Local.DisplayName;
 
         winnerStyle.normal.textColor = youWon ? new Color(1f, 0.82f, 0.4f) : Color.white;
 
         GUI.Label(new Rect(0f, 14f, screenWidth, 40f),
-            youWon ? "YOU WIN!" : "WINNER: " + host.WinnerName, winnerStyle);
+            youWon ? "YOU WIN!" : "WINNER: " + match.WinnerName, winnerStyle);
 
         GUI.Label(new Rect(0f, 52f, screenWidth, 20f),
-            "New round in " + Mathf.CeilToInt(host.RestartIn) + " s", subStyle);
+            "New round in " + Mathf.CeilToInt(match.RestartIn) + " s", subStyle);
     }
 
     private void CreateStyles()
