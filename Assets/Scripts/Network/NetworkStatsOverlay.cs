@@ -174,17 +174,29 @@ public class NetworkStatsOverlay : MonoBehaviour
         StopRecording();
     }
 
+    // Onderkant van het overlay (in GUI-eenheden), zodat de kill feed eronder kan.
+    public static float Bottom { get; private set; }
+
     private void OnGUI()
     {
         if (!visible || lines.Count == 0)
+        {
+            Bottom = 0f;
             return;
+        }
 
         float scale = Screen.height / 540f;
         GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
 
+        // Hoogte uit de echte regelhoogte, anders valt de laatste regel eraf.
+        GUIStyle label = GUI.skin.label;
+        float lineHeight = label.CalcHeight(new GUIContent("Ag"), 200f) + label.margin.vertical;
+
         float width = 200f;
-        float height = 10f + lines.Count * 20f;
+        float height = GUI.skin.box.padding.vertical + lines.Count * lineHeight + 4f;
         float x = Screen.width / scale - width - 10f;
+
+        Bottom = 10f + height;
 
         GUILayout.BeginArea(new Rect(x, 10f, width, height), GUI.skin.box);
 
