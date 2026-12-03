@@ -93,6 +93,13 @@ public class ConnectionMenu : MonoBehaviour
             return;
         }
 
+        GameObject sceneCamera = GameObject.Find("SceneCamera");
+
+        if (sceneCamera != null && sceneCamera.GetComponent<MenuCamera>() == null)
+        {
+            sceneCamera.AddComponent<MenuCamera>();
+        }
+
         AddIfMissing<MainMenu>();
         AddIfMissing<InGameMenu>();
         AddIfMissing<NameTags>();
