@@ -33,6 +33,7 @@ public class WeaponManager : MonoBehaviour
 
     private float nextFireTime;
     private bool isReloading;
+    private Coroutine reloadRoutine;
 
     // Voor andere spelers wordt het wapen in de handen van de soldaat gezet.
     public Transform WeaponModelParent => weaponModelParent;
@@ -73,13 +74,15 @@ public class WeaponManager : MonoBehaviour
         );
     }
 
+    // Bij elke respawn een volle kit: de nieuw gekozen kit,
+    // of anders dezelfde kit opnieuw met volle ammo.
     public void ApplyPendingKit()
     {
-        if (pendingKit == null)
-            return;
-
-        activeKit = pendingKit;
-        pendingKit = null;
+        if (pendingKit != null)
+        {
+            activeKit = pendingKit;
+            pendingKit = null;
+        }
 
         ApplyKit(activeKit);
     }
@@ -88,6 +91,15 @@ public class WeaponManager : MonoBehaviour
     {
         if (kit == null)
             return;
+
+        // Een reload die nog liep toen je doodging mag niet meer afmaken.
+        if (reloadRoutine != null)
+        {
+            StopCoroutine(reloadRoutine);
+            reloadRoutine = null;
+        }
+
+        isReloading = false;
 
         if (weaponSlots == null || weaponSlots.Length < 2)
             return;
@@ -358,7 +370,7 @@ public class WeaponManager : MonoBehaviour
         if (reserveAmmo <= 0)
             return;
 
-        StartCoroutine(Reload());
+        reloadRoutine = StartCoroutine(Reload());
     }
 
     private IEnumerator Reload()
@@ -387,6 +399,7 @@ public class WeaponManager : MonoBehaviour
         SaveCurrentAmmo();
 
         isReloading = false;
+        reloadRoutine = null;
 
         Debug.Log(
             "Reload complete: " +
