@@ -40,6 +40,9 @@ public class NetworkPlayer : NetworkBehaviour
         NetworkVariableWritePermission.Owner
     );
 
+    // Aantal spelers in het spel, voor het stats-overlay.
+    public static int SpawnedCount { get; private set; }
+
     public PlayerMovement PlayerMovement => playerMovement;
     public PlayerLook PlayerLook => playerLook;
     public WeaponManager WeaponManager => weaponManager;
@@ -62,6 +65,8 @@ public class NetworkPlayer : NetworkBehaviour
 
     public override void OnNetworkSpawn()
     {
+        SpawnedCount++;
+
         health.DeathStateChanged += OnDeathStateChanged;
 
         // De host deelt de kleuren uit, zodat iedereen dezelfde kleur ziet.
@@ -164,6 +169,8 @@ public class NetworkPlayer : NetworkBehaviour
 
     public override void OnNetworkDespawn()
     {
+        SpawnedCount--;
+
         health.DeathStateChanged -= OnDeathStateChanged;
         skinColor.OnValueChanged -= OnSkinColorChanged;
         crouching.OnValueChanged -= OnCrouchingChanged;

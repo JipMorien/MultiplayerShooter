@@ -17,6 +17,12 @@ public class ConnectionMenu : MonoBehaviour
         // Anders pauzeert een build als je alt-tabt, en als de host dat doet
         // bevriest het spel voor iedereen.
         Application.runInBackground = true;
+
+        // Stats-overlay (F3) en CSV-opname (F5), zonder dat de scene aangepast hoeft.
+        if (GetComponent<NetworkStatsOverlay>() == null)
+        {
+            gameObject.AddComponent<NetworkStatsOverlay>();
+        }
     }
 
     private void OnGUI()
