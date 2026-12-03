@@ -126,7 +126,10 @@ public class NetworkStatsOverlay : MonoBehaviour
                 fps.ToString("F1", CultureInfo.InvariantCulture),
                 avgRtt.ToString("F1", CultureInfo.InvariantCulture),
                 NetworkPlayer.SpawnedCount.ToString(CultureInfo.InvariantCulture),
-                interpMs.ToString("F1", CultureInfo.InvariantCulture)));
+                interpMs.ToString("F1", CultureInfo.InvariantCulture),
+                LagSimulator.Current.ExtraRttMs.ToString(CultureInfo.InvariantCulture),
+                LagSimulator.Current.LossPercent.ToString(CultureInfo.InvariantCulture),
+                LagCompensation.Enabled ? "1" : "0"));
         }
     }
 
@@ -149,7 +152,7 @@ public class NetworkStatsOverlay : MonoBehaviour
             "netstats_" + role + "_" + System.DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".csv");
 
         csv = new StreamWriter(csvPath);
-        csv.WriteLine("time_s,role,fps,rtt_ms,players,interp_ms");
+        csv.WriteLine("time_s,role,fps,rtt_ms,players,interp_ms,sim_rtt_ms,sim_loss_pct,lag_comp");
         csvStartTime = Time.unscaledTime;
 
         Debug.Log("Netstats opname gestart: " + csvPath);

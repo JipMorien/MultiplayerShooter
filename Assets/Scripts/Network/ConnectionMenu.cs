@@ -50,6 +50,11 @@ public class ConnectionMenu : MonoBehaviour
         {
             NetworkStatsOverlay.ExtraLines.Add(LagCompensation.StatusLine);
         }
+
+        if (!NetworkStatsOverlay.ExtraLines.Contains(LagSimulator.StatusLine))
+        {
+            NetworkStatsOverlay.ExtraLines.Add(LagSimulator.StatusLine);
+        }
     }
 
     private void Start()
@@ -230,9 +235,24 @@ public class ConnectionMenu : MonoBehaviour
             GUILayout.Label("Host IP:");
             address = GUILayout.TextField(address);
 
+            // Slechte verbinding nabootsen, om te meten op een lokaal netwerk.
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Lag simulator:", GUILayout.Width(95f));
+
+            if (GUILayout.Button("<", GUILayout.Width(25f)))
+                LagSimulator.SetPreset(LagSimulator.PresetIndex - 1);
+
+            GUILayout.Label(LagSimulator.Current.Name, GUILayout.Width(150f));
+
+            if (GUILayout.Button(">", GUILayout.Width(25f)))
+                LagSimulator.SetPreset(LagSimulator.PresetIndex + 1);
+
+            GUILayout.EndHorizontal();
+
             if (GUILayout.Button("Host"))
             {
                 menuMessage = null;
+                LagSimulator.Apply();
 
                 // Luister op alle netwerkkaarten zodat andere pc's kunnen joinen.
                 GetTransport()
@@ -245,6 +265,7 @@ public class ConnectionMenu : MonoBehaviour
             {
                 menuMessage = null;
                 lastAddress = address;
+                LagSimulator.Apply();
 
                 GetTransport()
                     .SetConnectionData(address, port);
