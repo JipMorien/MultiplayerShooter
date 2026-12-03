@@ -21,6 +21,9 @@ public class ConnectionMenu : MonoBehaviour
     private static string lastAddress;
     private static string menuMessage;
 
+    private const string PlayerNameKey = "PlayerName";
+    private string playerName = "";
+
     private NetworkManager networkManager;
     private bool wasConnected;
     private string disconnectReason;
@@ -38,6 +41,14 @@ public class ConnectionMenu : MonoBehaviour
         if (!string.IsNullOrEmpty(lastAddress))
         {
             address = lastAddress;
+        }
+
+        playerName = PlayerPrefs.GetString(PlayerNameKey, "");
+
+        // Naamlabels boven andere spelers.
+        if (GetComponent<NameTags>() == null)
+        {
+            gameObject.AddComponent<NameTags>();
         }
 
         // Stats-overlay (F3) en CSV-opname (F5), zonder dat de scene aangepast hoeft.
@@ -135,7 +146,7 @@ public class ConnectionMenu : MonoBehaviour
         // Op de host: iemand anders is weggegaan. Netcode ruimt zijn speler zelf op.
         if (networkManager.IsServer && clientId != NetworkManager.ServerClientId)
         {
-            AddNotice("Speler " + clientId + " heeft het spel verlaten");
+            AddNotice(NameOf(clientId) + " heeft het spel verlaten");
             return;
         }
 
@@ -192,6 +203,30 @@ public class ConnectionMenu : MonoBehaviour
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }
 
+    // Naam van een speler die (nog) in het spel is, anders zijn nummer.
+    private static string NameOf(ulong clientId)
+    {
+        foreach (NetworkPlayer player in NetworkPlayer.All)
+        {
+            if (player != null && player.OwnerClientId == clientId)
+                return player.DisplayName;
+        }
+
+        if (NetworkPlayer.LastKnownNames.TryGetValue(clientId, out string name))
+            return name;
+
+        return "Speler " + clientId;
+    }
+
+    // De naam blijft bewaard voor de volgende keer dat je het spel opent.
+    private void SaveName()
+    {
+        playerName = playerName.Trim();
+        NetworkPlayer.LocalName = playerName;
+        PlayerPrefs.SetString(PlayerNameKey, playerName);
+        PlayerPrefs.Save();
+    }
+
     private void AddNotice(string text)
     {
         Debug.Log(text);
@@ -244,6 +279,10 @@ public class ConnectionMenu : MonoBehaviour
             }
 
             GUILayout.Label("Listen server prototype");
+
+            GUILayout.Label("Naam:");
+            playerName = GUILayout.TextField(playerName, NetworkPlayer.MaxNameLength);
+
             GUILayout.Label("Host IP:");
             address = GUILayout.TextField(address);
 
@@ -264,6 +303,7 @@ public class ConnectionMenu : MonoBehaviour
             if (GUILayout.Button("Host"))
             {
                 menuMessage = null;
+                SaveName();
                 LagSimulator.Apply();
 
                 // Luister op alle netwerkkaarten zodat andere pc's kunnen joinen.
@@ -277,6 +317,7 @@ public class ConnectionMenu : MonoBehaviour
             {
                 menuMessage = null;
                 lastAddress = address;
+                SaveName();
                 LagSimulator.Apply();
 
                 GetTransport()

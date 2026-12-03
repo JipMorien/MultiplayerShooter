@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Unity.Collections;
 using Unity.Netcode;
 using Unity.Netcode.Components;
 using UnityEngine;
@@ -67,6 +68,9 @@ public class NetworkPlayer : NetworkBehaviour
     // Alle spelers in het spel, voor het scoreboard.
     public static readonly List<NetworkPlayer> All = new List<NetworkPlayer>();
 
+    // Naam per client, ook nadat de speler weg is (voor "X heeft het spel verlaten").
+    public static readonly Dictionary<ulong, string> LastKnownNames = new Dictionary<ulong, string>();
+
     // --------------------
     // Score: alleen de host past dit aan
     // --------------------
@@ -78,10 +82,67 @@ public class NetworkPlayer : NetworkBehaviour
     private readonly NetworkVariable<int> pingMs = new NetworkVariable<int>();
     private float nextPingUpdate;
 
+    // Naam uit het menu. De eigenaar stuurt hem, de host controleert hem en deelt hem.
+    private readonly NetworkVariable<FixedString32Bytes> playerName =
+        new NetworkVariable<FixedString32Bytes>();
+
+    public const int MaxNameLength = 16;
+
+    // Wat de speler in het menu heeft ingevuld (wordt bij Host/Join gezet).
+    public static string LocalName = "";
+
+    // Je eigen speler, voor o.a. de naamlabels.
+    public static NetworkPlayer Local { get; private set; }
+
     public int Kills => kills.Value;
     public int Deaths => deaths.Value;
     public int PingMs => pingMs.Value;
-    public string DisplayName => "Speler " + OwnerClientId;
+    public int SkinColor => skinColor.Value;
+    public Camera Camera => playerCamera;
+    public float Height => controller.height;
+
+    public string DisplayName =>
+        playerName.Value.Length > 0 ? playerName.Value.ToString() : "Speler " + OwnerClientId;
+
+    [Rpc(SendTo.Server)]
+    private void SetNameRpc(string requested)
+    {
+        string name = CleanName(requested);
+
+        // Twee keer dezelfde naam: nummer erachter, anders weet niemand wie wie is.
+        foreach (NetworkPlayer other in All)
+        {
+            if (other != this && other.DisplayName == name)
+            {
+                name = name + " (" + OwnerClientId + ")";
+                break;
+            }
+        }
+
+        FixedString32Bytes value = default;
+        value.CopyFromTruncated(name);
+        playerName.Value = value;
+    }
+
+    // Geen lege, superlange of rare namen (alleen zichtbare tekens).
+    private string CleanName(string requested)
+    {
+        if (string.IsNullOrWhiteSpace(requested))
+            return "Speler " + OwnerClientId;
+
+        System.Text.StringBuilder clean = new System.Text.StringBuilder();
+
+        foreach (char c in requested.Trim())
+        {
+            if (!char.IsControl(c))
+                clean.Append(c);
+
+            if (clean.Length >= MaxNameLength)
+                break;
+        }
+
+        return clean.Length > 0 ? clean.ToString() : "Speler " + OwnerClientId;
+    }
 
     public void AddKill()
     {
@@ -99,7 +160,9 @@ public class NetworkPlayer : NetworkBehaviour
     private static void ResetStatics()
     {
         All.Clear();
+        LastKnownNames.Clear();
         SpawnedCount = 0;
+        Local = null;
     }
 
     public PlayerMovement PlayerMovement => playerMovement;
@@ -151,6 +214,9 @@ public class NetworkPlayer : NetworkBehaviour
 
         if (IsOwner)
         {
+            Local = this;
+            SetNameRpc(LocalName);
+
             if (soldier != null)
             {
                 soldier.SetFirstPerson();
@@ -342,6 +408,12 @@ public class NetworkPlayer : NetworkBehaviour
     {
         SpawnedCount--;
         All.Remove(this);
+
+        // Netcode ruimt de speler op vóór de disconnect-melding, dus naam onthouden.
+        LastKnownNames[OwnerClientId] = DisplayName;
+
+        if (Local == this)
+            Local = null;
 
         LagCompensation.Unregister(this);
 
