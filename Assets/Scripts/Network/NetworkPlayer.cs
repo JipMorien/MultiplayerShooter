@@ -69,6 +69,125 @@ public class NetworkPlayer : NetworkBehaviour
     public static readonly List<NetworkPlayer> All = new List<NetworkPlayer>();
 
     // --------------------
+    // Match: eerste tot X kills of tot de tijd op is, dan een winnaar en een nieuwe ronde.
+    // Bij een listen server bestaat de speler van de host zolang het spel bestaat,
+    // dus de match-stand staat op die speler (geen extra object in de scene nodig).
+    // --------------------
+
+    [Header("Match (alleen de waarden op de host tellen)")]
+    [SerializeField] private int killsToWin = 15;
+    [SerializeField] private float matchLength = 300f;
+    [SerializeField] private float endScreenTime = 8f;
+
+    private readonly NetworkVariable<double> matchEndTime = new NetworkVariable<double>();
+    private readonly NetworkVariable<double> restartTime = new NetworkVariable<double>();
+    private readonly NetworkVariable<bool> matchOver = new NetworkVariable<bool>();
+    private readonly NetworkVariable<FixedString32Bytes> winnerName = new NetworkVariable<FixedString32Bytes>();
+    private readonly NetworkVariable<int> matchKillsToWin = new NetworkVariable<int>();
+
+    // De speler van de host, waar de match-stand op staat.
+    public static NetworkPlayer Host
+    {
+        get
+        {
+            foreach (NetworkPlayer player in All)
+            {
+                if (player != null && player.OwnerClientId == NetworkManager.ServerClientId)
+                    return player;
+            }
+
+            return null;
+        }
+    }
+
+    public static bool IsMatchOver => Host != null && Host.matchOver.Value;
+
+    public bool MatchOver => matchOver.Value;
+    public string WinnerName => winnerName.Value.ToString();
+    public int KillsToWin => matchKillsToWin.Value;
+    public float MatchTimeLeft => Mathf.Max(0f, (float)(matchEndTime.Value - NetworkManager.ServerTime.Time));
+    public float RestartIn => Mathf.Max(0f, (float)(restartTime.Value - NetworkManager.ServerTime.Time));
+
+    private void StartMatch()
+    {
+        matchKillsToWin.Value = killsToWin;
+        matchEndTime.Value = NetworkManager.ServerTime.Time + matchLength;
+        matchOver.Value = false;
+        winnerName.Value = default;
+    }
+
+    // Alleen op de host, elke frame.
+    private void UpdateMatch()
+    {
+        double now = NetworkManager.ServerTime.Time;
+
+        if (matchOver.Value)
+        {
+            if (now >= restartTime.Value)
+                RestartMatch();
+
+            return;
+        }
+
+        NetworkPlayer best = null;
+
+        foreach (NetworkPlayer player in All)
+        {
+            if (player == null)
+                continue;
+
+            if (best == null ||
+                player.Kills > best.Kills ||
+                (player.Kills == best.Kills && player.Deaths < best.Deaths))
+            {
+                best = player;
+            }
+        }
+
+        bool reachedKills = best != null && best.Kills >= killsToWin;
+
+        if (!reachedKills && now < matchEndTime.Value)
+            return;
+
+        FixedString32Bytes winner = default;
+        winner.CopyFromTruncated(best != null && best.Kills > 0 ? best.DisplayName : "Niemand");
+
+        winnerName.Value = winner;
+        matchOver.Value = true;
+        restartTime.Value = now + endScreenTime;
+    }
+
+    // Scores op nul, iedereen naar een spawnpoint met volle health en ammo.
+    private void RestartMatch()
+    {
+        foreach (NetworkPlayer player in All)
+        {
+            if (player == null)
+                continue;
+
+            player.kills.Value = 0;
+            player.deaths.Value = 0;
+            player.health.RestoreFullHealth();
+            player.StartSpawnProtection();
+            player.NewRoundRpc();
+        }
+
+        StartMatch();
+    }
+
+    // De eigenaar verplaatst zichzelf (ClientNetworkTransform) en krijgt een volle kit.
+    [Rpc(SendTo.Owner)]
+    private void NewRoundRpc()
+    {
+        MoveToRandomSpawn();
+
+        if (!health.IsDead)
+        {
+            weaponManager.ApplyPendingKit();
+        }
+    }
+
+    // --------------------
     // Spawnbescherming: even onkwetsbaar na (re)spawnen, tot je schiet of de tijd om is
     // --------------------
 
@@ -225,6 +344,12 @@ public class NetworkPlayer : NetworkBehaviour
         {
             LagCompensation.Register(this);
             StartSpawnProtection();
+
+            // De host start de eerste match zodra zijn eigen speler er is.
+            if (IsOwner)
+            {
+                StartMatch();
+            }
         }
 
         spawnProtected.OnValueChanged += OnSpawnProtectedChanged;
@@ -300,6 +425,11 @@ public class NetworkPlayer : NetworkBehaviour
     {
         if (!IsSpawned)
             return;
+
+        if (IsServer && IsOwner)
+        {
+            UpdateMatch();
+        }
 
         if (IsServer && spawnProtected.Value && Time.time >= protectedUntil)
         {

@@ -12,10 +12,11 @@ public class Scoreboard : MonoBehaviour
     private GUIStyle rowStyle;
     private GUIStyle ownRowStyle;
 
+    // Open met Tab, en altijd op het eindscherm van een match.
     private bool IsOpen =>
-        Keyboard.current != null &&
-        Keyboard.current.tabKey.isPressed &&
-        NetworkPlayer.All.Count > 0;
+        NetworkPlayer.All.Count > 0 &&
+        (NetworkPlayer.IsMatchOver ||
+         (Keyboard.current != null && Keyboard.current.tabKey.isPressed));
 
     private void OnGUI()
     {

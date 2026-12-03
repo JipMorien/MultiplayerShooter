@@ -132,6 +132,10 @@ public class NetworkWeapon : NetworkBehaviour
         int slot,
         double viewTime)
     {
+        // Match afgelopen: niemand kan nog damage doen tot de nieuwe ronde.
+        if (NetworkPlayer.IsMatchOver)
+            return;
+
         WeaponData weapon = KitRegistry.GetWeapon(kit, slot);
 
         if (!ValidateShot(weapon, origin, ref direction))

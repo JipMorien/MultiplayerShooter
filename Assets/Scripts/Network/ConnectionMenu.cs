@@ -63,6 +63,12 @@ public class ConnectionMenu : MonoBehaviour
             gameObject.AddComponent<Scoreboard>();
         }
 
+        // Timer en eindscherm van de match.
+        if (GetComponent<MatchHud>() == null)
+        {
+            gameObject.AddComponent<MatchHud>();
+        }
+
         // Kill feed rechtsboven.
         if (GetComponent<KillFeed>() == null)
         {
