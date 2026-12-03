@@ -38,6 +38,8 @@
 /[Aa]ssets/Plugins/Editor/JetBrains*
 # Jetbrains Rider personal-layer settings
 *.DotSettings.user
+# Jetbrains Rider workspace folders (can appear anywhere, e.g. Assets/Editor/.idea)
+.idea/
 
 # Visual Studio cache directory
 .vs/
