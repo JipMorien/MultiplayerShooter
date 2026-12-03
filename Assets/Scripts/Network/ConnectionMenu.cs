@@ -52,6 +52,12 @@ public class ConnectionMenu : MonoBehaviour
             gameObject.AddComponent<Scoreboard>();
         }
 
+        // Kill feed rechtsboven.
+        if (GetComponent<KillFeed>() == null)
+        {
+            gameObject.AddComponent<KillFeed>();
+        }
+
         if (!NetworkStatsOverlay.ExtraLines.Contains(LagCompensation.StatusLine))
         {
             NetworkStatsOverlay.ExtraLines.Add(LagCompensation.StatusLine);

@@ -198,6 +198,13 @@ public class NetworkWeapon : NetworkBehaviour
                         victim.AddDeath();
                         networkPlayer.AddKill();
                     }
+
+                    KillFeedRpc(
+                        networkPlayer.DisplayName,
+                        weapon.weaponName,
+                        victim != null ? victim.DisplayName : target.name,
+                        OwnerClientId,
+                        victim != null ? victim.OwnerClientId : ulong.MaxValue);
                 }
             }
 
@@ -264,6 +271,20 @@ public class NetworkWeapon : NetworkBehaviour
         {
             LocalPlayerBinder.Instance.ShowKill();
         }
+    }
+
+    // Iedereen ziet de kill in de kill feed. De host stuurt de namen mee,
+    // zodat de dummy (geen speler) ook gewoon een naam heeft.
+    [Rpc(SendTo.Everyone)]
+    private void KillFeedRpc(
+        string killer,
+        string weaponName,
+        string victim,
+        ulong killerId,
+        ulong victimId)
+    {
+        ulong me = NetworkManager.LocalClientId;
+        KillFeed.Add(killer, weaponName, victim, me == killerId || me == victimId);
     }
 
     // De schutter heeft het effect al lokaal gezien.
