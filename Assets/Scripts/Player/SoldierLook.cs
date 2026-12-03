@@ -94,6 +94,57 @@ public class SoldierLook : MonoBehaviour
         targetPitch = Mathf.Clamp(pitch, -maxAimPitch, maxAimPitch);
     }
 
+    // Knipperen tijdens spawnbescherming. Alleen de renderers die aan stonden,
+    // zodat bijv. de tracer niet per ongeluk aan gaat.
+    private readonly System.Collections.Generic.List<Renderer> flickerRenderers =
+        new System.Collections.Generic.List<Renderer>();
+
+    private bool flickering;
+
+    public void SetFlicker(bool value)
+    {
+        if (value == flickering)
+            return;
+
+        flickering = value;
+
+        if (value)
+        {
+            flickerRenderers.Clear();
+
+            foreach (Renderer r in GetComponentsInChildren<Renderer>())
+            {
+                if (r.enabled)
+                    flickerRenderers.Add(r);
+            }
+        }
+        else
+        {
+            foreach (Renderer r in flickerRenderers)
+            {
+                if (r != null)
+                    r.enabled = true;
+            }
+
+            flickerRenderers.Clear();
+        }
+    }
+
+    private void UpdateFlicker()
+    {
+        if (!flickering)
+            return;
+
+        // 8 keer per seconde aan/uit.
+        bool visible = Mathf.Repeat(Time.time * 8f, 1f) < 0.5f;
+
+        foreach (Renderer r in flickerRenderers)
+        {
+            if (r != null)
+                r.enabled = visible;
+        }
+    }
+
     // Je eigen lichaam zie je niet (de camera zit in je hoofd),
     // maar je schaduw wel.
     public void SetFirstPerson()
@@ -159,6 +210,8 @@ public class SoldierLook : MonoBehaviour
 
     private void LateUpdate()
     {
+        UpdateFlicker();
+
         float dt = Time.deltaTime;
 
         if (dt <= 0f)

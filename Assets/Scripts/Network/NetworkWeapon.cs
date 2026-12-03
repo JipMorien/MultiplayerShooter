@@ -137,6 +137,9 @@ public class NetworkWeapon : NetworkBehaviour
         if (!ValidateShot(weapon, origin, ref direction))
             return;
 
+        // Wie schiet, is niet meer beschermd (anders kun je vanaf je spawn kills halen).
+        networkPlayer.EndSpawnProtection();
+
         Vector3 endPoint = origin + direction * weapon.range;
 
         // De host ziet de andere spelers zelf ook met interpolatie, dus het
@@ -175,6 +178,13 @@ public class NetworkWeapon : NetworkBehaviour
             Health target =
                 hit.collider.GetComponentInParent<Health>();
 
+            NetworkPlayer victim =
+                target != null ? target.GetComponent<NetworkPlayer>() : null;
+
+            // Net gerespawnd: de kogel stopt wel, maar doet geen damage.
+            if (victim != null && victim.IsSpawnProtected)
+                break;
+
             if (target != null)
             {
                 bool wasAlive = !target.IsDead;
@@ -191,8 +201,6 @@ public class NetworkWeapon : NetworkBehaviour
                     KillConfirmedRpc();
 
                     // Alleen kills op spelers tellen voor het scoreboard, niet op de dummy.
-                    NetworkPlayer victim = target.GetComponent<NetworkPlayer>();
-
                     if (victim != null)
                     {
                         victim.AddDeath();

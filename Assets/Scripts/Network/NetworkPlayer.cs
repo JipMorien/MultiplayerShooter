@@ -68,6 +68,37 @@ public class NetworkPlayer : NetworkBehaviour
     // Alle spelers in het spel, voor het scoreboard.
     public static readonly List<NetworkPlayer> All = new List<NetworkPlayer>();
 
+    // --------------------
+    // Spawnbescherming: even onkwetsbaar na (re)spawnen, tot je schiet of de tijd om is
+    // --------------------
+
+    [SerializeField] private float spawnProtectionTime = 2f;
+
+    private readonly NetworkVariable<bool> spawnProtected = new NetworkVariable<bool>();
+    private float protectedUntil;
+
+    public bool IsSpawnProtected => spawnProtected.Value;
+
+    // Alleen op de host.
+    private void StartSpawnProtection()
+    {
+        protectedUntil = Time.time + spawnProtectionTime;
+        spawnProtected.Value = true;
+    }
+
+    public void EndSpawnProtection()
+    {
+        if (IsServer && spawnProtected.Value)
+            spawnProtected.Value = false;
+    }
+
+    private void OnSpawnProtectedChanged(bool previous, bool current)
+    {
+        // Je eigen soldaat zie je niet, dus alleen bij anderen knipperen.
+        if (soldier != null && !IsOwner)
+            soldier.SetFlicker(current);
+    }
+
     // Naam per client, ook nadat de speler weg is (voor "X heeft het spel verlaten").
     public static readonly Dictionary<ulong, string> LastKnownNames = new Dictionary<ulong, string>();
 
@@ -193,7 +224,11 @@ public class NetworkPlayer : NetworkBehaviour
         if (IsServer)
         {
             LagCompensation.Register(this);
+            StartSpawnProtection();
         }
+
+        spawnProtected.OnValueChanged += OnSpawnProtectedChanged;
+        OnSpawnProtectedChanged(false, spawnProtected.Value);
 
         health.DeathStateChanged += OnDeathStateChanged;
 
@@ -265,6 +300,11 @@ public class NetworkPlayer : NetworkBehaviour
     {
         if (!IsSpawned)
             return;
+
+        if (IsServer && spawnProtected.Value && Time.time >= protectedUntil)
+        {
+            spawnProtected.Value = false;
+        }
 
         if (IsServer && Time.unscaledTime >= nextPingUpdate)
         {
@@ -417,6 +457,8 @@ public class NetworkPlayer : NetworkBehaviour
 
         LagCompensation.Unregister(this);
 
+        spawnProtected.OnValueChanged -= OnSpawnProtectedChanged;
+
         health.DeathStateChanged -= OnDeathStateChanged;
         skinColor.OnValueChanged -= OnSkinColorChanged;
         crouching.OnValueChanged -= OnCrouchingChanged;
@@ -433,6 +475,12 @@ public class NetworkPlayer : NetworkBehaviour
 
     private void OnDeathStateChanged(bool isDead)
     {
+        // Na een respawn even beschermd.
+        if (IsServer && !isDead)
+        {
+            StartSpawnProtection();
+        }
+
         // De eigenaar ziet zijn death screen, dus alleen bij anderen verbergen.
         if (IsOwner)
             return;

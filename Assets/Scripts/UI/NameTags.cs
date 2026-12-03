@@ -23,6 +23,12 @@ public class NameTags : MonoBehaviour
         // Andere OnGUI's schalen de GUI; naamlabels staan op echte schermpixels.
         GUI.matrix = Matrix4x4.identity;
 
+        // Laat zien dat je zelf nog beschermd bent na het spawnen.
+        if (local.IsSpawnProtected)
+        {
+            DrawProtectionLabel();
+        }
+
         Camera cam = local.Camera;
         Vector3 camPos = cam.transform.position;
 
@@ -72,6 +78,22 @@ public class NameTags : MonoBehaviour
             style.normal.textColor = color;
             GUI.Label(rect, content, style);
         }
+    }
+
+    private void DrawProtectionLabel()
+    {
+        style.fontSize = Mathf.RoundToInt(26f * Screen.height / 1080f);
+        shadowStyle.fontSize = style.fontSize;
+
+        GUIContent content = new GUIContent("SPAWNBESCHERMING");
+        Vector2 size = style.CalcSize(content);
+        Rect rect = new Rect((Screen.width - size.x) / 2f, Screen.height * 0.68f, size.x, size.y);
+
+        shadowStyle.normal.textColor = new Color(0f, 0f, 0f, 0.8f);
+        GUI.Label(new Rect(rect.x + 2f, rect.y + 2f, rect.width, rect.height), content, shadowStyle);
+
+        style.normal.textColor = new Color(0.55f, 0.85f, 1f);
+        GUI.Label(rect, content, style);
     }
 
     private void CreateStyles()
