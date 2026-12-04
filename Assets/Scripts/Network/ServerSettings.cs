@@ -5,6 +5,7 @@ using UnityEngine;
 
 // Settings for a dedicated server, read from the command line. Example:
 //   ./server.x86_64 -port 8001 -transport ws -path /lobby1 -name "Lobby 1" -maxPlayers 8
+//       -publicAddress wss://play.gamedoc.tech/lobby1 -lobbyList 7780
 // A Dedicated Server build always runs in batch mode (no window), and then
 // the game starts as a server by itself. -server does the same in a normal build.
 public static class ServerSettings
@@ -22,6 +23,9 @@ public static class ServerSettings
     private static string webSocketPath = "/";
     private static string lobbyName;
     private static int maxPlayers;
+    private static string publicAddress;
+    private static int lobbyListPort;
+    private static string lobbyDir;
 
     // Start as a dedicated server (no player, no menus).
     public static bool IsDedicated { get { Parse(); return server; } }
@@ -37,6 +41,29 @@ public static class ServerSettings
 
     // -maxPlayers 8: 0 = use the value from ConnectionMenu in the scene.
     public static int MaxPlayers { get { Parse(); return maxPlayers; } }
+
+    // -publicAddress wss://play.gamedoc.tech/lobby1: what players type (or click) to join
+    // this lobby. Empty = this PC (127.0.0.1), only useful for testing.
+    public static string PublicAddress { get { Parse(); return publicAddress; } }
+
+    // -lobbyList 7780: this server also serves the lobby list over HTTP on that port.
+    // Only one server per machine needs this. 0 = off.
+    public static int LobbyListPort { get { Parse(); return lobbyListPort; } }
+
+    // Folder where every server on this machine writes its status for the lobby list.
+    // All servers and the lobby list must use the same folder.
+    public static string LobbyDir
+    {
+        get
+        {
+            Parse();
+
+            if (!string.IsNullOrEmpty(lobbyDir))
+                return lobbyDir;
+
+            return Path.Combine(Application.persistentDataPath, "lobbies");
+        }
+    }
 
     // 0 = use the port from the scene.
     public static ushort Port { get { Parse(); return port; } }
@@ -129,6 +156,19 @@ public static class ServerSettings
                 case "-maxplayers":
                     if (int.TryParse(next, out int mp))
                         maxPlayers = Mathf.Clamp(mp, 1, 64);
+                    break;
+
+                case "-publicaddress":
+                    publicAddress = next;
+                    break;
+
+                case "-lobbylist":
+                    if (int.TryParse(next, out int lp))
+                        lobbyListPort = Mathf.Clamp(lp, 1, 65535);
+                    break;
+
+                case "-lobbydir":
+                    lobbyDir = next;
                     break;
             }
         }

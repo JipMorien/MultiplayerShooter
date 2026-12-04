@@ -9,10 +9,11 @@ using UnityEngine.UI;
 // Added automatically by ConnectionMenu and builds itself in code.
 public class MainMenu : MonoBehaviour
 {
-    private enum Page { Main, Host, Join, Connecting, Options }
+    private enum Page { Main, Lobbies, Host, Join, Connecting, Options }
 
     private Canvas canvas;
     private GameObject mainPage;
+    private GameObject lobbiesPage;
     private GameObject hostPage;
     private GameObject joinPage;
     private GameObject connectingPage;
@@ -24,6 +25,7 @@ public class MainMenu : MonoBehaviour
     private TMP_Text hostLagLabel;
     private TMP_Text joinLagLabel;
     private OptionsPanel options;
+    private LobbyBrowser lobbies;
 
     private Page page = Page.Main;
     private bool wasVisible;
@@ -67,6 +69,11 @@ public class MainMenu : MonoBehaviour
             ShowPage(Page.Main);
         }
 
+        if (page == Page.Lobbies)
+        {
+            lobbies.Tick();
+        }
+
         if (Keyboard.current != null &&
             Keyboard.current.escapeKey.wasPressedThisFrame &&
             page != Page.Main &&
@@ -93,6 +100,7 @@ public class MainMenu : MonoBehaviour
         page = newPage;
 
         mainPage.SetActive(page == Page.Main);
+        lobbiesPage.SetActive(page == Page.Lobbies);
         hostPage.SetActive(page == Page.Host);
         joinPage.SetActive(page == Page.Join);
         connectingPage.SetActive(page == Page.Connecting);
@@ -110,6 +118,11 @@ public class MainMenu : MonoBehaviour
         if (page == Page.Options)
         {
             options.Refresh();
+        }
+
+        if (page == Page.Lobbies)
+        {
+            lobbies.OnOpened();
         }
 
         UpdateLagLabels();
@@ -168,6 +181,7 @@ public class MainMenu : MonoBehaviour
         UIFactory.Spacer(content, 30f);
 
         mainPage = BuildMainPage(content);
+        lobbiesPage = BuildLobbiesPage(content);
         hostPage = BuildHostPage(content);
         joinPage = BuildJoinPage(content);
         connectingPage = BuildConnectingPage(content);
@@ -213,10 +227,31 @@ public class MainMenu : MonoBehaviour
         messageText = UIFactory.Text(box.transform, "", 20f, UIFactory.TextColor);
         messageBox = box.gameObject;
 
-        UIFactory.Button(t, "HOST GAME", () => ShowPage(MainMenu.Page.Host), true);
-        UIFactory.Button(t, "JOIN GAME", () => ShowPage(MainMenu.Page.Join));
+        UIFactory.Button(t, "PLAY ONLINE", () => ShowPage(MainMenu.Page.Lobbies), true);
+        UIFactory.Button(t, "HOST GAME", () => ShowPage(MainMenu.Page.Host));
+        UIFactory.Button(t, "JOIN BY ADDRESS", () => ShowPage(MainMenu.Page.Join));
         UIFactory.Button(t, "OPTIONS", () => ShowPage(MainMenu.Page.Options));
         UIFactory.Button(t, "QUIT", Quit);
+
+        return page;
+    }
+
+    private GameObject BuildLobbiesPage(Transform parent)
+    {
+        GameObject page = CreatePage(parent, "LobbiesPage");
+        Transform t = page.transform;
+
+        UIFactory.Header(t, "PLAY ONLINE");
+
+        lobbies = new LobbyBrowser(t, this);
+
+        UIFactory.Spacer(t, 6f);
+
+        RectTransform buttons = UIFactory.Rect("Buttons", t);
+        UIFactory.Horizontal(buttons.gameObject, 14f).childForceExpandWidth = true;
+        UIFactory.Size(buttons.gameObject, 60f);
+        UIFactory.Size(UIFactory.Button(buttons, "REFRESH", () => lobbies.Refresh()).gameObject, 60f, -1f, 1f);
+        UIFactory.Size(UIFactory.Button(buttons, "BACK", () => ShowPage(MainMenu.Page.Main)).gameObject, 60f, -1f, 1f);
 
         return page;
     }
@@ -267,7 +302,7 @@ public class MainMenu : MonoBehaviour
         GameObject page = CreatePage(parent, "JoinPage");
         Transform t = page.transform;
 
-        UIFactory.Header(t, "JOIN GAME");
+        UIFactory.Header(t, "JOIN BY ADDRESS");
 
         UIFactory.Text(t, "ADDRESS", 18f, UIFactory.TextDim, TextAlignmentOptions.Left, FontStyles.Bold);
         UIFactory.InputField(t, Connection != null ? Connection.Address : "", "e.g. 192.168.0.12  or  ws://127.0.0.1:7777/", 80, value =>

@@ -255,6 +255,8 @@ public class ConnectionMenu : MonoBehaviour
                   " (max " + MaxPlayers + " players, tick rate " + networkManager.NetworkConfig.TickRate + " Hz, " +
                   "lag compensation " + (LagCompensation.Enabled ? "on" : "off") + ")");
 
+        PublishLobby(webSockets);
+
         if (ServerSettings.IsDedicated)
         {
             NetworkStatsOverlay stats = GetComponent<NetworkStatsOverlay>();
@@ -262,6 +264,42 @@ public class ConnectionMenu : MonoBehaviour
             if (stats != null)
                 stats.StartRecording(ServerSettings.StatsDir);
         }
+    }
+
+    // Port of the lobby list when you start "server only" from the menu, so you
+    // can test the lobby list on one PC: http://127.0.0.1:7780/lobbies
+    public const int TestLobbyListPort = 7780;
+
+    // Puts this server in the lobby list (and serves the list itself if asked to).
+    private void PublishLobby(bool webSockets)
+    {
+        string publicAddress = ServerSettings.PublicAddress;
+
+        if (string.IsNullOrEmpty(publicAddress))
+        {
+            publicAddress = webSockets
+                ? "ws://127.0.0.1:" + port + ServerSettings.WebSocketPath
+                : "127.0.0.1:" + port;
+        }
+
+        int listPort = ServerSettings.LobbyListPort;
+
+        if (listPort == 0 && !ServerSettings.IsDedicated)
+            listPort = TestLobbyListPort;
+
+        LobbyStatus status = gameObject.AddComponent<LobbyStatus>();
+        status.Begin(LobbyName, publicAddress, webSockets, port, listPort);
+    }
+
+    // From the lobby list: join with the address the server gave, show its name.
+    public void JoinLobby(LobbyInfo lobby)
+    {
+        if (networkManager == null || networkManager.IsListening || lobby == null)
+            return;
+
+        SaveName();
+        JoinAddress(lobby.address);
+        DisplayAddress = lobby.name;
     }
 
     public void Join()
