@@ -111,7 +111,13 @@ public class NetworkStatsOverlay : MonoBehaviour
         // How far other players lag "behind" because of interpolation.
         float interpMs = NetworkTransform.GetTickLatencyInSeconds() * 1000f;
 
+        // udp = plain UDP, ws = WebSocket (TCP), wss = WebSocket with TLS (through Cloudflare).
+        string transportName = transport == null ? "-"
+            : transport.UseWebSockets ? (transport.UseEncryption ? "wss" : "ws")
+            : "udp";
+
         lines.Add(role + "   " + Mathf.RoundToInt(fps) + " fps");
+        lines.Add("Transport: " + transportName);
         lines.Add("Ping (RTT): " + (rttCount > 0 ? Mathf.RoundToInt(avgRtt) + " ms" : "-"));
         lines.AddRange(pingLines);
         lines.Add("Players: " + NetworkPlayer.SpawnedCount);
@@ -133,6 +139,7 @@ public class NetworkStatsOverlay : MonoBehaviour
             csv.WriteLine(string.Join(",",
                 (Time.unscaledTime - csvStartTime).ToString("F2", CultureInfo.InvariantCulture),
                 role,
+                transportName,
                 fps.ToString("F1", CultureInfo.InvariantCulture),
                 maxFrameMs.ToString("F1", CultureInfo.InvariantCulture),
                 avgRtt.ToString("F1", CultureInfo.InvariantCulture),
@@ -186,7 +193,7 @@ public class NetworkStatsOverlay : MonoBehaviour
         // Write every line straight away: a server is usually stopped with a kill,
         // and then everything still in the buffer would be lost.
         csv = new StreamWriter(csvPath) { AutoFlush = true };
-        csv.WriteLine("time_s,role,fps,max_frame_ms,rtt_ms,players,interp_ms,sim_rtt_ms,sim_loss_pct,lag_comp");
+        csv.WriteLine("time_s,role,transport,fps,max_frame_ms,rtt_ms,players,interp_ms,sim_rtt_ms,sim_loss_pct,lag_comp");
         csvStartTime = Time.unscaledTime;
 
         Debug.Log("Netstats recording started: " + csvPath);

@@ -4,7 +4,7 @@ using System.IO;
 using UnityEngine;
 
 // Settings for a dedicated server, read from the command line. Example:
-//   ./Server.x86_64 -port 7777 -killsToWin 20 -matchLength 600 -fps 60
+//   ./server.x86_64 -port 8001 -transport ws -path /lobby1 -name "Lobby 1" -maxPlayers 8
 // A Dedicated Server build always runs in batch mode (no window), and then
 // the game starts as a server by itself. -server does the same in a normal build.
 public static class ServerSettings
@@ -18,9 +18,25 @@ public static class ServerSettings
     private static int targetFps = 60;
     private static string statsDir;
     private static bool lagCompOff;
+    private static bool webSockets;
+    private static string webSocketPath = "/";
+    private static string lobbyName;
+    private static int maxPlayers;
 
     // Start as a dedicated server (no player, no menus).
     public static bool IsDedicated { get { Parse(); return server; } }
+
+    // -transport ws: listen for WebSockets instead of UDP (needed behind Cloudflare Tunnel).
+    public static bool UseWebSockets { get { Parse(); return webSockets; } }
+
+    // -path /lobby1: the WebSocket path, so one hostname can serve several lobbies.
+    public static string WebSocketPath { get { Parse(); return webSocketPath; } }
+
+    // -name "Lobby 1": shown in the lobby list. Empty = "Lobby <port>".
+    public static string LobbyName { get { Parse(); return lobbyName; } }
+
+    // -maxPlayers 8: 0 = use the value from ConnectionMenu in the scene.
+    public static int MaxPlayers { get { Parse(); return maxPlayers; } }
 
     // 0 = use the port from the scene.
     public static ushort Port { get { Parse(); return port; } }
@@ -95,6 +111,24 @@ public static class ServerSettings
 
                 case "-nolagcomp":
                     lagCompOff = true;
+                    break;
+
+                case "-transport":
+                    webSockets = string.Equals(next, "ws", StringComparison.OrdinalIgnoreCase);
+                    break;
+
+                case "-path":
+                    if (!string.IsNullOrEmpty(next))
+                        webSocketPath = next.StartsWith("/") ? next : "/" + next;
+                    break;
+
+                case "-name":
+                    lobbyName = next;
+                    break;
+
+                case "-maxplayers":
+                    if (int.TryParse(next, out int mp))
+                        maxPlayers = Mathf.Clamp(mp, 1, 64);
                     break;
             }
         }

@@ -104,7 +104,7 @@ public class MainMenu : MonoBehaviour
 
         if (page == Page.Connecting && Connection != null)
         {
-            connectingText.text = "Connecting to " + Connection.Address + ":" + Connection.Port + "...";
+            connectingText.text = "Connecting to " + Connection.DisplayAddress + "...";
         }
 
         if (page == Page.Options)
@@ -255,7 +255,8 @@ public class MainMenu : MonoBehaviour
 
         // For testing a dedicated server on your own PC: this window only runs
         // the server, and you join it from a second window.
-        UIFactory.Button(t, "SERVER ONLY (NO PLAYER)", () => Connection?.StartServerOnly(), false, 50f, 20f);
+        UIFactory.Button(t, "SERVER ONLY - UDP", () => Connection?.StartServerOnly(false), false, 44f, 20f);
+        UIFactory.Button(t, "SERVER ONLY - WEBSOCKET", () => Connection?.StartServerOnly(true), false, 44f, 20f);
         UIFactory.Button(t, "BACK", () => ShowPage(MainMenu.Page.Main));
 
         return page;
@@ -268,14 +269,14 @@ public class MainMenu : MonoBehaviour
 
         UIFactory.Header(t, "JOIN GAME");
 
-        UIFactory.Text(t, "HOST IP ADDRESS", 18f, UIFactory.TextDim, TextAlignmentOptions.Left, FontStyles.Bold);
-        UIFactory.InputField(t, Connection != null ? Connection.Address : "", "e.g. 192.168.0.12", 45, value =>
+        UIFactory.Text(t, "ADDRESS", 18f, UIFactory.TextDim, TextAlignmentOptions.Left, FontStyles.Bold);
+        UIFactory.InputField(t, Connection != null ? Connection.Address : "", "e.g. 192.168.0.12  or  ws://127.0.0.1:7777/", 80, value =>
         {
             if (Connection != null)
                 Connection.Address = value;
         });
 
-        UIFactory.Text(t, "The host can see their address on their own Host game screen.", 18f, UIFactory.TextDim);
+        UIFactory.Text(t, "An IP address joins over UDP (LAN or VPN). A ws:// or wss:// address joins over WebSockets. The host or server shows its address on screen.", 18f, UIFactory.TextDim);
 
         UIFactory.Spacer(t, 10f);
         UIFactory.Text(t, "LAG SIMULATOR (FOR MEASUREMENTS)", 18f, UIFactory.TextDim, TextAlignmentOptions.Left, FontStyles.Bold);

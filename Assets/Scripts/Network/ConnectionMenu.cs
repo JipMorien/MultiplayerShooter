@@ -17,6 +17,9 @@ public class ConnectionMenu : MonoBehaviour
     [SerializeField] private string address = "127.0.0.1";
     [SerializeField] private ushort port = 7777;
 
+    // A full lobby refuses new players (the -maxPlayers option overrides this).
+    [SerializeField] private int maxPlayers = 8;
+
     // How long notices like "player 2 left" stay on screen.
     [SerializeField] private float noticeDuration = 4f;
 
@@ -43,6 +46,14 @@ public class ConnectionMenu : MonoBehaviour
     public string Address { get => address; set => address = value; }
     public string PlayerName { get; set; } = "";
     public ushort Port => port;
+
+    public int MaxPlayers => ServerSettings.MaxPlayers > 0 ? ServerSettings.MaxPlayers : maxPlayers;
+
+    public string LobbyName =>
+        !string.IsNullOrEmpty(ServerSettings.LobbyName) ? ServerSettings.LobbyName : "Lobby " + port;
+
+    // What Join game is connecting to, as typed (IP or ws:// / wss:// address).
+    public string DisplayAddress { get; private set; } = "";
 
     // Message after a disconnect or failed join, for the main menu.
     public static string MenuMessage => menuMessage;
@@ -196,7 +207,8 @@ public class ConnectionMenu : MonoBehaviour
         LagSimulator.Apply();
 
         // Listen on all network adapters so other PCs can join.
-        GetTransport().SetConnectionData("127.0.0.1", port, "0.0.0.0");
+        ConfigureTransport("127.0.0.1", port, "0.0.0.0", false, false, "/");
+        EnableApproval();
 
         networkManager.StartHost();
     }
@@ -205,13 +217,22 @@ public class ConnectionMenu : MonoBehaviour
     // Everyone (you too) joins as a client, so everyone has the same delay to the server.
     public void StartServerOnly()
     {
+        StartServerOnly(ServerSettings.UseWebSockets);
+    }
+
+    // webSockets: listen for WebSockets instead of UDP. Cloudflare Tunnel only carries
+    // web traffic, so lobbies that are reachable without the VPN must use this.
+    public void StartServerOnly(bool webSockets)
+    {
         if (networkManager == null || networkManager.IsListening)
             return;
 
         menuMessage = null;
         LagSimulator.Apply();
 
-        GetTransport().SetConnectionData("0.0.0.0", port, "0.0.0.0");
+        // No encryption on the server: Cloudflare handles the TLS (wss://) part.
+        ConfigureTransport("0.0.0.0", port, "0.0.0.0", webSockets, false, ServerSettings.WebSocketPath);
+        EnableApproval();
 
         if (ServerSettings.IsDedicated)
         {
@@ -229,8 +250,9 @@ public class ConnectionMenu : MonoBehaviour
             return;
         }
 
-        Debug.Log("Dedicated server listening on UDP port " + port +
-                  " (tick rate " + networkManager.NetworkConfig.TickRate + " Hz, " +
+        Debug.Log("Dedicated server \"" + LobbyName + "\" listening on " +
+                  (webSockets ? "WebSocket port " + port + " path " + ServerSettings.WebSocketPath : "UDP port " + port) +
+                  " (max " + MaxPlayers + " players, tick rate " + networkManager.NetworkConfig.TickRate + " Hz, " +
                   "lag compensation " + (LagCompensation.Enabled ? "on" : "off") + ")");
 
         if (ServerSettings.IsDedicated)
@@ -252,11 +274,115 @@ public class ConnectionMenu : MonoBehaviour
         lastAddress = address;
         PlayerPrefs.SetString(AddressKey, address);
         SaveName();
+
+        JoinAddress(address);
+    }
+
+    // Accepts three kinds of address:
+    //   192.168.0.12 (or 192.168.0.12:7778)  -> UDP, LAN or VPN
+    //   ws://127.0.0.1:8001/lobby1           -> WebSocket without TLS (testing)
+    //   wss://play.gamedoc.tech/lobby1       -> WebSocket with TLS (through Cloudflare)
+    public void JoinAddress(string target)
+    {
+        if (networkManager == null || networkManager.IsListening)
+            return;
+
+        menuMessage = null;
+        DisplayAddress = target;
         LagSimulator.Apply();
 
-        GetTransport().SetConnectionData(address, port);
+        if (target.StartsWith("ws://", System.StringComparison.OrdinalIgnoreCase) ||
+            target.StartsWith("wss://", System.StringComparison.OrdinalIgnoreCase))
+        {
+            if (!System.Uri.TryCreate(target, System.UriKind.Absolute, out System.Uri uri))
+            {
+                FailJoin("\"" + target + "\" is not a valid address.");
+                return;
+            }
 
+            bool secure = uri.Scheme == "wss";
+            ushort wsPort = (ushort)(uri.IsDefaultPort ? (secure ? 443 : 80) : uri.Port);
+            string path = string.IsNullOrEmpty(uri.AbsolutePath) ? "/" : uri.AbsolutePath;
+
+            ConfigureTransport(uri.Host, wsPort, null, true, secure, path);
+        }
+        else
+        {
+            string host = target;
+            ushort udpPort = port;
+            int colon = target.LastIndexOf(':');
+
+            // "ip:port", but not an IPv6 address (which has several colons).
+            if (colon > 0 && target.IndexOf(':') == colon &&
+                ushort.TryParse(target.Substring(colon + 1), out ushort parsedPort))
+            {
+                host = target.Substring(0, colon);
+                udpPort = parsedPort;
+            }
+
+            ConfigureTransport(host, udpPort, null, false, false, "/");
+        }
+
+        // Client and server must have the same NetworkConfig: with approval on,
+        // the connection request has an extra field, and the server rejects a
+        // request without it ("NetworkConfig mismatch").
+        EnableApproval();
         networkManager.StartClient();
+    }
+
+    private void FailJoin(string message)
+    {
+        menuMessage = message;
+        ReturnToMenu();
+    }
+
+    // The transport keeps its settings between sessions, so set everything every time.
+    private void ConfigureTransport(string connectAddress, ushort connectPort, string listenAddress,
+        bool webSockets, bool secure, string webSocketPath)
+    {
+        UnityTransport transport = GetTransport();
+
+        transport.UseWebSockets = webSockets;
+        transport.UseEncryption = secure;
+
+        // The certificate must belong to this hostname (Cloudflare's certificate for the domain).
+        if (secure)
+            transport.SetClientSecrets(connectAddress);
+
+        transport.SetConnectionData(true, connectAddress, connectPort, listenAddress);
+
+        // SetConnectionData clears the WebSocket path, so set it afterwards.
+        UnityTransport.ConnectionAddressData data = transport.ConnectionData;
+        data.WebSocketPath = string.IsNullOrEmpty(webSocketPath) ? "/" : webSocketPath;
+        transport.ConnectionData = data;
+    }
+
+    // --------------------
+    // Player limit
+    // --------------------
+
+    private void EnableApproval()
+    {
+        networkManager.NetworkConfig.ConnectionApproval = true;
+        networkManager.ConnectionApprovalCallback = ApproveConnection;
+    }
+
+    // Runs on the server for every player that wants to join (the host's own player too).
+    private void ApproveConnection(
+        NetworkManager.ConnectionApprovalRequest request,
+        NetworkManager.ConnectionApprovalResponse response)
+    {
+        int players = networkManager.ConnectedClientsIds.Count;
+
+        response.Approved = players < MaxPlayers;
+        response.CreatePlayerObject = true;
+        response.Pending = false;
+
+        if (!response.Approved)
+        {
+            response.Reason = "This lobby is full (" + players + "/" + MaxPlayers + " players).";
+            Debug.Log("Refused a player: lobby full (" + players + "/" + MaxPlayers + ")");
+        }
     }
 
     // Back to the main menu (also cancels a connection attempt).
@@ -311,11 +437,16 @@ public class ConnectionMenu : MonoBehaviour
         {
             menuMessage = "You stopped hosting.";
         }
+        else if (!wasConnected && !string.IsNullOrEmpty(disconnectReason))
+        {
+            // Refused by the server, e.g. a full lobby.
+            menuMessage = disconnectReason;
+        }
         else if (!wasConnected)
         {
             menuMessage =
-                "Could not connect to " + address + ":" + port + ".\n" +
-                "Is the IP correct, is the other player hosting, and does the firewall allow the game?";
+                "Could not connect to " + DisplayAddress + ".\n" +
+                "Is the address correct, is the server running, and does the firewall allow the game?";
         }
         else
         {
@@ -430,20 +561,38 @@ public class ConnectionMenu : MonoBehaviour
         // Which address to type in Join game: this PC itself, or this PC on the network.
         List<string> addresses = GetLocalAddresses();
 
+        UnityTransport transport = GetTransport();
+        bool webSockets = transport != null && transport.UseWebSockets;
+        string path = webSockets ? transport.ConnectionData.WebSocketPath : "";
+
         float height = 126f + addresses.Count * 22f;
-        GUILayout.BeginArea(new Rect(10f, Screen.height / scale - height - 10f, 260f, height), GUI.skin.box);
-        GUILayout.Label("Dedicated server  -  UDP port " + port);
-        GUILayout.Label("Players: " + NetworkPlayer.SpawnedCount);
-        GUILayout.Label("Join from this PC:  127.0.0.1");
+        GUILayout.BeginArea(new Rect(10f, Screen.height / scale - height - 10f, 300f, height), GUI.skin.box);
+        GUILayout.Label("Dedicated server  -  " + (webSockets ? "WebSocket" : "UDP") + " port " + port);
+        GUILayout.Label("Players: " + NetworkPlayer.SpawnedCount + " / " + MaxPlayers);
+        GUILayout.Label("Join from this PC:  " + JoinString("127.0.0.1", webSockets, path));
         GUILayout.Label("Join from another PC:");
 
         foreach (string address in addresses)
-            GUILayout.Label("   " + address);
+            GUILayout.Label("   " + JoinString(address, webSockets, path));
 
         if (GUILayout.Button("Stop server"))
             Leave();
 
         GUILayout.EndArea();
+    }
+
+    // What to type in Join game for this server. A WebSocket server needs the full address.
+    // host may be "ip  (adapter name)" from GetLocalAddresses.
+    private string JoinString(string host, bool webSockets, string path)
+    {
+        if (!webSockets)
+            return host;
+
+        int space = host.IndexOf(' ');
+        string ip = space > 0 ? host.Substring(0, space) : host;
+        string adapter = space > 0 ? host.Substring(space) : "";
+
+        return "ws://" + ip + ":" + port + path + adapter;
     }
 
     // --------------------

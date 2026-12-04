@@ -82,7 +82,11 @@ public class LagSimulator : INetworkStreamDriverConstructor
             packetDropPercentage: preset.LossPercent,
             randomSeed: (uint)System.Environment.TickCount);
 
-        driver = NetworkDriver.Create(new UDPNetworkInterface(), settings);
+        // Same network interface the transport would pick itself (UDP or WebSocket).
+        if (transport.UseWebSockets)
+            driver = NetworkDriver.Create(new WebSocketNetworkInterface(), settings);
+        else
+            driver = NetworkDriver.Create(new UDPNetworkInterface(), settings);
 
         transport.GetDefaultPipelineConfigurations(
             ref driver,
