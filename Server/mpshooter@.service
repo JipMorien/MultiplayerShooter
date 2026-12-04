@@ -1,0 +1,28 @@
+[Unit]
+# Template: one copy per lobby. "mpshooter@lobby1" reads lobbies/lobby1.env.
+Description=MultiplayerShooter lobby %i (Unity dedicated server)
+Wants=network-online.target
+After=network-online.target
+# Never give up restarting (the default stops after 5 crashes in 10 s)
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/server
+EnvironmentFile=/home/ubuntu/server/lobbies/%i.env
+# ${VAR} is passed as one argument (also with spaces), $VAR is split into several.
+# -logFile - sends the Unity log to the journal (journalctl -u mpshooter@lobby1)
+ExecStart=/home/ubuntu/server/server.x86_64 -batchmode -nographics -logFile - \
+    -port ${PORT} -transport ${TRANSPORT} -path ${WS_PATH} \
+    -name ${LOBBY_NAME} -publicAddress ${PUBLIC_ADDRESS} \
+    -lobbyDir /home/ubuntu/server/lobbystatus -statsDir /home/ubuntu/server/stats/%i \
+    $EXTRA_ARGS
+# Come back after a crash (and after "Server stopped"), but not in a tight loop
+Restart=always
+RestartSec=5
+# Give Unity time to close the stats CSV on a stop
+TimeoutStopSec=15
+
+[Install]
+WantedBy=multi-user.target
