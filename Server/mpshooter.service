@@ -1,0 +1,21 @@
+[Unit]
+Description=MultiplayerShooter dedicated server (Unity, UDP 7777)
+Wants=network-online.target
+After=network-online.target
+# Never give up restarting (the default stops after 5 crashes in 10 s)
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/server
+# -logFile - sends the Unity log to the journal (journalctl -u mpshooter)
+ExecStart=/home/ubuntu/server/server.x86_64 -batchmode -nographics -logFile - -port 7777
+# Come back after a crash (and after "Server stopped"), but not in a tight loop
+Restart=always
+RestartSec=5
+# Give Unity time to close the stats CSV on a stop
+TimeoutStopSec=15
+
+[Install]
+WantedBy=multi-user.target

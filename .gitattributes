@@ -169,3 +169,5 @@ Packages/packages-lock.json linguist-generated
 
 # Exceptions for .asset files such as lightning pre-baking
 LightingData.asset     binary
+# Linux server files must keep LF line endings (systemd reads them on the VM)
+Server/*.service text eol=lf
