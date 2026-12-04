@@ -70,9 +70,12 @@ public class PlayerRespawn : MonoBehaviour
         // Is the menu open? Then only enable input once you close the menu.
         bool menuOpen = PauseMenuController.Instance != null && PauseMenuController.Instance.IsOpen;
 
+        // Movement always runs again (gravity); with the menu open your keys stay ignored.
+        playerMovement.enabled = true;
+        playerMovement.InputEnabled = !menuOpen;
+
         if (!menuOpen)
         {
-            playerMovement.enabled = true;
             playerLook.enabled = true;
             weaponManager.enabled = true;
         }

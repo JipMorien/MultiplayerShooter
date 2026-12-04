@@ -103,7 +103,14 @@ public class PauseMenuController : MonoBehaviour
 
     private void SetInput(bool enabled)
     {
-        if (playerMovement != null) playerMovement.enabled = enabled;
+        // Movement stays on (gravity, landing); only your keys are ignored.
+        if (playerMovement != null)
+        {
+            playerMovement.InputEnabled = enabled;
+
+            if (enabled)
+                playerMovement.enabled = true;
+        }
         if (playerLook != null) playerLook.enabled = enabled;
         if (weaponManager != null) weaponManager.enabled = enabled;
     }

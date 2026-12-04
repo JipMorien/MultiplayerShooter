@@ -172,3 +172,4 @@ LightingData.asset     binary
 # Linux server files must keep LF line endings (systemd reads them on the VM)
 Server/*.service text eol=lf
 Server/lobbies/*.env text eol=lf
+Server/cloudflared/*.yml text eol=lf

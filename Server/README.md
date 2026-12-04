@@ -26,7 +26,7 @@ player (Fontys VPN) ──► 10.53.15.150 (EduCloud router, Source NAT)
                         10.1.1.45 (VM mpshooter-server)
 ```
 
-The Cloudflare Tunnel part is set up separately (phase 4). Until then only Lobby 4 can be joined.
+The Cloudflare Tunnel is set up in section 5. Without it only Lobby 4 can be joined.
 
 ## 1. EduCloud
 
@@ -160,6 +160,73 @@ Set per lobby in `lobbies/*.env` (see `Assets/Scripts/Network/ServerSettings.cs`
 | `-fps` | 60 | frame cap (without it a headless server uses a full CPU core) |
 | `-statsDir` | `stats/` next to the executable | where the CSVs go |
 | `-noLagComp` | off | turn lag compensation off |
+
+## 5. Cloudflare Tunnel (no VPN needed)
+
+`cloudflared` on the VM opens an outgoing connection to Cloudflare. Cloudflare then sends
+`https://play.gamedoc.tech/lobbies` and `wss://play.gamedoc.tech/lobby1-3` through it to the
+servers on the VM. Nothing has to be opened in EduCloud, and Cloudflare handles the TLS part.
+UDP can't go through a tunnel like this, which is why lobbies 1–3 use WebSockets.
+
+The domain `gamedoc.tech` must be in your Cloudflare account. Config file:
+[`cloudflared/config.yml`](cloudflared/config.yml).
+
+### Install (first time, on the VM)
+
+```bash
+# 1. Install cloudflared from Cloudflare's package repository
+sudo mkdir -p --mode=0755 /usr/share/keyrings
+curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg | sudo tee /usr/share/keyrings/cloudflare-main.gpg >/dev/null
+echo 'deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main' | sudo tee /etc/apt/sources.list.d/cloudflared.list
+sudo apt-get update && sudo apt-get install -y cloudflared
+
+# 2. Log in: prints a link. Open it in a browser on the laptop and pick gamedoc.tech.
+cloudflared tunnel login
+
+# 3. Create the tunnel: prints the tunnel id (a long UUID) and writes ~/.cloudflared/<id>.json
+cloudflared tunnel create mpshooter
+
+# 4. Point play.gamedoc.tech at the tunnel (makes the DNS record)
+cloudflared tunnel route dns mpshooter play.gamedoc.tech
+```
+
+From the repository folder on the laptop, copy the config to the VM:
+
+```powershell
+scp Server/cloudflared/config.yml ubuntu@10.53.15.150:~/
+```
+
+On the VM, fill in the tunnel id and install it as a service:
+
+```bash
+TUNNEL_ID=$(cloudflared tunnel list | awk '$2=="mpshooter" {print $1}')
+echo $TUNNEL_ID                     # should print the UUID from step 3
+sudo mkdir -p /etc/cloudflared
+sed "s/TUNNEL_ID/$TUNNEL_ID/g" ~/config.yml | sudo tee /etc/cloudflared/config.yml
+sudo cp ~/.cloudflared/$TUNNEL_ID.json /etc/cloudflared/
+cloudflared tunnel --config /etc/cloudflared/config.yml ingress validate
+sudo cloudflared service install
+sudo systemctl status cloudflared --no-pager
+```
+
+### Check
+
+1. On the VM: `journalctl -u cloudflared -n 20` should show `Registered tunnel connection` (a few times).
+2. On the laptop, **with the VPN off**: open `https://play.gamedoc.tech/lobbies` in a browser.
+   It should show the same JSON as `curl localhost:8000/lobbies` on the VM.
+3. In the game: **Play online**, set **Server list** back to `https://play.gamedoc.tech/lobbies`
+   (the default; clear the field), and join Lobby 1.
+
+### Running it
+
+| What | Command (on the VM) |
+|---|---|
+| Status | `systemctl status cloudflared --no-pager` |
+| Log | `journalctl -u cloudflared -f` |
+| Restart (after changing the config) | `sudo systemctl restart cloudflared` |
+
+If the log shows connection errors on UDP port 7844 (QUIC blocked by the network), add
+`protocol: http2` at the top of `/etc/cloudflared/config.yml` and restart cloudflared.
 
 ## Findings (2026-12-04)
 

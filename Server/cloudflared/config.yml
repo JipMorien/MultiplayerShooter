@@ -1,0 +1,30 @@
+# Cloudflare Tunnel for the game: goes to /etc/cloudflared/config.yml on the VM.
+# Replace TUNNEL_ID (twice) with the id from "cloudflared tunnel create mpshooter".
+#
+# cloudflared connects from the VM out to Cloudflare, so no ports have to be
+# opened in EduCloud. Cloudflare handles https/wss (TLS) for play.gamedoc.tech;
+# the servers on the VM speak plain http/ws on localhost.
+tunnel: TUNNEL_ID
+credentials-file: /etc/cloudflared/TUNNEL_ID.json
+
+ingress:
+  # Lobby list (served by lobby 1)
+  - hostname: play.gamedoc.tech
+    path: ^/lobbies/?$
+    service: http://localhost:8000
+
+  # Lobbies: WebSocket connections are passed through as they are
+  - hostname: play.gamedoc.tech
+    path: ^/lobby1(/.*)?$
+    service: http://localhost:8001
+
+  - hostname: play.gamedoc.tech
+    path: ^/lobby2(/.*)?$
+    service: http://localhost:8002
+
+  - hostname: play.gamedoc.tech
+    path: ^/lobby3(/.*)?$
+    service: http://localhost:8003
+
+  # Everything else
+  - service: http_status:404

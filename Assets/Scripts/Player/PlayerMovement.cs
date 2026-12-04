@@ -23,6 +23,10 @@ public class PlayerMovement : MonoBehaviour
     private float verticalVelocity;
     private bool isCrouching;
 
+    // Off while the in-game menu is open: your keys do nothing, but gravity
+    // keeps working, so you don't hang in the air (the game never pauses).
+    public bool InputEnabled { get; set; } = true;
+
     public bool IsCrouching => isCrouching;
     public float StandingHeight => standingHeight;
     public float CrouchingHeight => crouchingHeight;
@@ -36,7 +40,8 @@ public class PlayerMovement : MonoBehaviour
         if (Keyboard.current == null)
             return;
         
-        HandleCrouch();
+        if (InputEnabled)
+            HandleCrouch();
 
         // --------------------
         // Movement input
@@ -46,10 +51,13 @@ public class PlayerMovement : MonoBehaviour
         float x = 0f;
         float z = 0f;
 
-        if (Keyboard.current.wKey.isPressed) z += 1f;
-        if (Keyboard.current.sKey.isPressed) z -= 1f;
-        if (Keyboard.current.dKey.isPressed) x += 1f;
-        if (Keyboard.current.aKey.isPressed) x -= 1f;
+        if (InputEnabled)
+        {
+            if (Keyboard.current.wKey.isPressed) z += 1f;
+            if (Keyboard.current.sKey.isPressed) z -= 1f;
+            if (Keyboard.current.dKey.isPressed) x += 1f;
+            if (Keyboard.current.aKey.isPressed) x -= 1f;
+        }
 
         Vector3 horizontalMovement =
             transform.right * x +
@@ -65,7 +73,7 @@ public class PlayerMovement : MonoBehaviour
         // --------------------
 
         bool isSprinting =
-            Keyboard.current.leftShiftKey.isPressed;
+            InputEnabled && Keyboard.current.leftShiftKey.isPressed;
 
         float speed;
 
@@ -95,7 +103,7 @@ public class PlayerMovement : MonoBehaviour
                 verticalVelocity = -2f;
             }
 
-            if (Keyboard.current.spaceKey.wasPressedThisFrame)
+            if (InputEnabled && Keyboard.current.spaceKey.wasPressedThisFrame)
             {
                 verticalVelocity =
                     Mathf.Sqrt(jumpHeight * -2f * gravity);
