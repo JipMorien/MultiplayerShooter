@@ -62,6 +62,13 @@ public class SoldierLook : MonoBehaviour
     private float targetPitch;
     private float currentPitch;
 
+    // Hit reaction (purely visual).
+    private Color baseColor = Color.white;
+    private Color flashColor;
+    private float flash;
+    private Vector3 flinchTilt;
+    private float flinchHead;
+
     private void Awake()
     {
         block = new MaterialPropertyBlock();
@@ -70,7 +77,12 @@ public class SoldierLook : MonoBehaviour
 
     public void SetColor(int index)
     {
-        Color color = Palette[Mathf.Abs(index) % Palette.Length];
+        baseColor = Palette[Mathf.Abs(index) % Palette.Length];
+        ApplyColor(baseColor);
+    }
+
+    private void ApplyColor(Color color)
+    {
 
         foreach (Renderer r in uniformRenderers)
         {
@@ -81,6 +93,28 @@ public class SoldierLook : MonoBehaviour
             block.SetColor(BaseColorId, color);
             r.SetPropertyBlock(block);
         }
+    }
+
+    // A material of the uniform, for the hit effect blocks.
+    public Material UniformMaterial =>
+        uniformRenderers != null && uniformRenderers.Length > 0 && uniformRenderers[0] != null
+            ? uniformRenderers[0].sharedMaterial
+            : null;
+
+    // Hit: the body jolts in the direction the bullet travelled and the uniform
+    // flashes. Headshot: the head snaps back and the flash is white.
+    public void Flinch(Vector3 bulletDirection, bool head)
+    {
+        Vector3 local = transform.InverseTransformDirection(bulletDirection);
+        local.y = 0f;
+        local.Normalize();
+
+        float angle = head ? 9f : 6f;
+        flinchTilt = new Vector3(local.z * angle, 0f, -local.x * angle);
+        flinchHead = head ? -22f : -6f;
+
+        flash = 1f;
+        flashColor = head ? Color.white : new Color(1f, 0.25f, 0.2f);
     }
 
     public void SetCrouching(bool value)
@@ -237,8 +271,44 @@ public class SoldierLook : MonoBehaviour
 
         // Smaller steps while crouching.
         float swing = Mathf.Sin(phase) * legSwing * swingWeight * (1f - crouchAmount * 0.6f);
-        float hip = -crouchHipAngle * crouchAmount;
-        float knee = crouchKneeAngle * crouchAmount;
+
+        // The angle arrives a few times per second; rotate towards it smoothly.
+        currentPitch = Mathf.Lerp(currentPitch, targetPitch, dt * aimSmoothing);
+
+        // Hit reaction fades out quickly.
+        flinchTilt = Vector3.Lerp(flinchTilt, Vector3.zero, dt * 12f);
+        flinchHead = Mathf.Lerp(flinchHead, 0f, dt * 12f);
+        UpdateFlash(dt);
+
+        ApplyPose(crouchAmount, currentPitch + flinchHead, swing, flinchTilt);
+    }
+
+    private void UpdateFlash(float dt)
+    {
+        if (flash <= 0f)
+            return;
+
+        flash = Mathf.Max(0f, flash - dt / 0.15f);
+        ApplyColor(Color.Lerp(baseColor, flashColor, flash));
+    }
+
+
+    // How far the soldier is crouched (0..1) and how far it looks up/down right now.
+    // The host stores these for lag compensation (the hitboxes hang on the rig).
+    public float CrouchAmount => crouchAmount;
+    public float CurrentPitch => currentPitch;
+
+    // Lag compensation: put the body straight into this pose, without animation.
+    // The next LateUpdate animates on from the real values again.
+    public void SnapPose(float crouch, float pitch)
+    {
+        ApplyPose(crouch, pitch, 0f, Vector3.zero);
+    }
+
+    private void ApplyPose(float crouch, float pitch, float swing, Vector3 tilt)
+    {
+        float hip = -crouchHipAngle * crouch;
+        float knee = crouchKneeAngle * crouch;
 
         // Bend the knee a little as the leg swings back.
         float leftKneeBend = Mathf.Max(0f, -swing) * 0.8f;
@@ -251,15 +321,13 @@ public class SoldierLook : MonoBehaviour
 
         if (body != null)
         {
-            body.localPosition = Vector3.down * crouchDrop * crouchAmount;
+            body.localPosition = Vector3.down * crouchDrop * crouch;
+            body.localRotation = Quaternion.Euler(tilt);
         }
-
-        // The angle arrives a few times per second; rotate towards it smoothly.
-        currentPitch = Mathf.Lerp(currentPitch, targetPitch, dt * aimSmoothing);
 
         if (aim != null)
         {
-            aim.localRotation = Quaternion.Euler(currentPitch, 0f, 0f);
+            aim.localRotation = Quaternion.Euler(pitch, 0f, 0f);
         }
     }
 }

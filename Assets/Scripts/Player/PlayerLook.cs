@@ -7,6 +7,7 @@ public class PlayerLook : MonoBehaviour
     [SerializeField] private float sensitivity = 0.15f;
 
     private float verticalRotation = 0f;
+    private Camera playerCamera;
 
     // Positive = looking down. Shared so others see where you are looking.
     public float Pitch => verticalRotation;
@@ -26,6 +27,13 @@ public class PlayerLook : MonoBehaviour
 
         // Sensitivity from the options menu (scales the value on the prefab).
         float scaled = sensitivity * (GameSettings.Sensitivity / GameSettings.DefaultSensitivity);
+
+        // Zoomed in (aiming, scope): turn slower in proportion, so aiming stays controllable.
+        if (playerCamera == null)
+            playerCamera = GetComponentInChildren<Camera>();
+
+        if (playerCamera != null && GameSettings.Fov > 1f)
+            scaled *= Mathf.Min(1f, playerCamera.fieldOfView / GameSettings.Fov);
 
         float mouseX = mouseDelta.x * scaled;
         float mouseY = mouseDelta.y * scaled;

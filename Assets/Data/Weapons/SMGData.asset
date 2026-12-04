@@ -13,10 +13,23 @@ MonoBehaviour:
   m_Name: SMGData
   m_EditorClassIdentifier: Assembly-CSharp::WeaponData
   weaponName: SMG
-  damage: 8
+  damage: 21
+  headshotMultiplier: 1.25
+  falloffStart: 12
+  minDamageFactor: 0.6
   range: 80
-  fireRate: 12
-  magazineSize: 30
-  reserveAmmo: 120
-  reloadTime: 1.8
+  fireRate: 14
   automatic: 1
+  pellets: 1
+  pelletSpread: 0
+  hipSpread: 2
+  adsSpread: 0.7
+  hasScope: 0
+  adsZoom: 1.2
+  scopeFov: 18
+  adsTime: 0.15
+  adsMoveSpeed: 0.75
+  adsOffset: {x: 0, y: 0, z: 0}
+  magazineSize: 32
+  reserveAmmo: 160
+  reloadTime: 1.9

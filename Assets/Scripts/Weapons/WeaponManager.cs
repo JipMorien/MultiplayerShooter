@@ -2,6 +2,10 @@ using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
+// Your weapons: switching, shooting, reloading and the effects.
+// The host decides whether a shot hits (NetworkWeapon); this side only aims,
+// counts ammo and shows the effects. Aiming down sights and the weapon
+// animations are in WeaponAim.
 public class WeaponManager : MonoBehaviour
 {
     [Header("References")]
@@ -11,8 +15,8 @@ public class WeaponManager : MonoBehaviour
     [SerializeField] private LineRenderer tracer;
     [SerializeField] private WeaponRecoil weaponRecoil;
     [SerializeField] private ParticleSystem muzzleFlash;
-[SerializeField] private AudioSource weaponAudioSource;
-[SerializeField] private AudioClip gunshotSound;
+    [SerializeField] private AudioSource weaponAudioSource;
+    [SerializeField] private AudioClip gunshotSound;
 
     [Header("Loadout")]
     [SerializeField] private KitData activeKit;
@@ -33,11 +37,13 @@ public class WeaponManager : MonoBehaviour
 
     private float nextFireTime;
     private bool isReloading;
+    private float reloadStartTime;
     private Coroutine reloadRoutine;
 
     // For other players the weapon is put in the soldier's hands.
     public Transform WeaponModelParent => weaponModelParent;
     public GameObject CurrentModel => currentSlot != null ? currentSlot.model : null;
+    public WeaponData CurrentWeapon => weaponData;
 
     // For NetworkWeapon: which kit and weapon you are holding.
     public KitData ActiveKit => activeKit;
@@ -49,22 +55,45 @@ public class WeaponManager : MonoBehaviour
     public int CurrentAmmo => currentAmmo;
     public int ReserveAmmo => reserveAmmo;
 
+    // For the reload animation (WeaponAim): 0 at the start, 1 when done.
+    public bool IsReloading => isReloading;
+    public float ReloadProgress =>
+        isReloading && weaponData != null && weaponData.reloadTime > 0f
+            ? Mathf.Clamp01((Time.time - reloadStartTime) / weaponData.reloadTime)
+            : 0f;
+
     private NetworkWeapon networkWeapon;
     private CameraFeel cameraFeel;
     private PlayerMovement movement;
+    private WeaponAim aim;
 
     // Like in CoD: shooting stops a sprint, and the first shot comes a moment later.
     private const float SprintToFireTime = 0.12f;
     private const float SprintBlockAfterShot = 0.35f;
 
+    // Moving and jumping make hip fire less accurate.
+    private const float MovingSpreadBonus = 0.6f;
+    private const float AirborneSpreadBonus = 1f;
+
     // The "Muzzle" point on the barrel of the current weapon.
     private Transform currentMuzzle;
+
+    // For first-shot accuracy while aiming.
+    private const float FirstShotDelay = 0.3f;
+    private float lastShotTime = -10f;
 
     private void Awake()
     {
         networkWeapon = GetComponentInParent<NetworkWeapon>();
         cameraFeel = playerCamera.GetComponent<CameraFeel>();
         movement = GetComponentInParent<PlayerMovement>();
+
+        aim = GetComponent<WeaponAim>();
+
+        if (aim == null)
+            aim = gameObject.AddComponent<WeaponAim>();
+
+        aim.Init(this, weaponModelParent != null ? weaponModelParent.parent : null, playerCamera, movement);
 
         ApplyKit(activeKit);
 
@@ -162,18 +191,13 @@ public class WeaponManager : MonoBehaviour
         // Always start with the main weapon
         EquipWeapon(0);
     }
-    
+
     private GameObject CreateWeaponModel(GameObject prefab)
     {
         if (prefab == null || weaponModelParent == null)
             return null;
 
-        GameObject model = Instantiate(
-            prefab,
-            weaponModelParent
-        );
-
-        return model;
+        return Instantiate(prefab, weaponModelParent);
     }
 
     private void EquipWeapon(int index)
@@ -210,11 +234,6 @@ public class WeaponManager : MonoBehaviour
         }
 
         SyncMuzzlePoint();
-
-        Debug.Log(
-            "Equipped: " +
-            weaponData.weaponName
-        );
     }
 
     private void SaveCurrentAmmo()
@@ -256,18 +275,9 @@ public class WeaponManager : MonoBehaviour
         if (weaponData == null)
             return;
 
-        bool wantsToShoot;
-
-        if (weaponData.automatic)
-        {
-            wantsToShoot =
-                Mouse.current.leftButton.isPressed;
-        }
-        else
-        {
-            wantsToShoot =
-                Mouse.current.leftButton.wasPressedThisFrame;
-        }
+        bool wantsToShoot = weaponData.automatic
+            ? Mouse.current.leftButton.isPressed
+            : Mouse.current.leftButton.wasPressedThisFrame;
 
         if (wantsToShoot && movement != null && movement.IsSprinting)
         {
@@ -285,6 +295,31 @@ public class WeaponManager : MonoBehaviour
         {
             Shoot();
         }
+    }
+
+    // How wide the cone of this shot is: accurate when aiming, worse when
+    // shooting from the hip while moving or jumping.
+    private float CurrentSpread()
+    {
+        float hip = weaponData.hipSpread;
+
+        if (movement != null)
+        {
+            float moving = Mathf.Clamp01(movement.HorizontalSpeed / Mathf.Max(0.1f, movement.SprintingSpeed));
+            hip *= 1f + moving * MovingSpreadBonus;
+
+            if (!movement.IsGrounded)
+                hip *= 1f + AirborneSpreadBonus;
+        }
+
+        float aimed = aim != null ? aim.AimAmount : 0f;
+
+        // The first shot while fully aimed goes exactly where the sights point;
+        // the ADS spread only counts during a burst.
+        if (aimed > 0.95f && Time.time - lastShotTime > FirstShotDelay)
+            return 0f;
+
+        return Mathf.Lerp(hip, weaponData.adsSpread, aimed);
     }
 
     private void Shoot()
@@ -306,53 +341,72 @@ public class WeaponManager : MonoBehaviour
             weaponRecoil.Recoil();
         }
 
-        // Heavier weapons kick harder.
+        int pellets = Mathf.Max(1, weaponData.pellets);
+
+        // Heavier weapons kick harder (a shotgun counts all its pellets).
         if (cameraFeel != null)
         {
-            cameraFeel.Kick(
-                Mathf.Clamp(weaponData.damage * 0.04f, 0.4f, 3f)
-            );
+            float aimed = aim != null ? aim.AimAmount : 0f;
+            float kick = Mathf.Clamp(weaponData.damage * pellets * 0.04f, 0.4f, 3f);
+            cameraFeel.Kick(kick * Mathf.Lerp(1f, 0.6f, aimed));
         }
 
-        nextFireTime =
-            Time.time +
-            (1f / weaponData.fireRate);
+        nextFireTime = Time.time + 1f / weaponData.fireRate;
 
-        Ray ray = new Ray(
-            playerCamera.transform.position,
-            playerCamera.transform.forward
-        );
+        Vector3 origin = playerCamera.transform.position;
+        Vector3 direction = Ballistics.ApplySpread(playerCamera.transform.forward, CurrentSpread());
+        lastShotTime = Time.time;
+        int seed = Random.Range(0, int.MaxValue);
 
-        Vector3 endPoint =
-            ray.origin +
-            ray.direction * weaponData.range;
+        // Local raycasts are for the tracers and the hit reaction (shown right
+        // away); the host does the real hits with the same pellet directions (same seed).
+        Vector3[] endPoints = new Vector3[pellets];
+        Health predictedTarget = null;
+        Vector3 predictedPoint = Vector3.zero;
+        bool predictedHead = false;
 
-        if (Physics.Raycast(
-                ray,
-                out RaycastHit hit,
-                weaponData.range))
+        for (int i = 0; i < pellets; i++)
         {
-            // The local raycast is only for the tracer.
-            endPoint = hit.point;
+            Vector3 pelletDirection = Ballistics.PelletDirection(
+                direction, seed, i, pellets, weaponData.pelletSpread);
+
+            if (!Ballistics.Trace(origin, pelletDirection, weaponData.range, transform.root, out RaycastHit hit))
+            {
+                endPoints[i] = origin + pelletDirection * weaponData.range;
+                continue;
+            }
+
+            endPoints[i] = hit.point;
+
+            Health target = hit.collider.GetComponentInParent<Health>();
+
+            if (target == null || target.IsDead)
+                continue;
+
+            // Just respawned: no damage, so no reaction either.
+            NetworkPlayer victim = target.GetComponent<NetworkPlayer>();
+
+            if (victim != null && victim.IsSpawnProtected)
+                continue;
+
+            if (predictedTarget == null)
+            {
+                predictedTarget = target;
+                predictedPoint = hit.point;
+            }
+
+            if (target == predictedTarget && Ballistics.IsHeadshot(hit))
+                predictedHead = true;
         }
+
+        if (predictedTarget != null)
+            HitEffects.Play(predictedTarget, predictedPoint, direction, predictedHead);
 
         // The host decides whether the shot hits, and looks up
         // this weapon's damage and range itself.
-        networkWeapon.RequestShot(
-            ray.origin,
-            ray.direction,
-            activeKit,
-            currentSlotIndex
-        );
+        networkWeapon.RequestShot(origin, direction, seed, activeKit, currentSlotIndex);
 
-        PlayShotEffects(endPoint);
-
-        Debug.Log(
-            "Ammo: " +
-            currentAmmo +
-            " / " +
-            reserveAmmo
-        );
+        PlayShotEffects(endPoints);
     }
 
     // Flash and tracer start at the barrel of the weapon you are holding,
@@ -371,7 +425,7 @@ public class WeaponManager : MonoBehaviour
     }
 
     // Also called through NetworkWeapon, so you see other players shoot.
-    public void PlayShotEffects(Vector3 endPoint)
+    public void PlayShotEffects(Vector3[] endPoints)
     {
         SyncMuzzlePoint();
 
@@ -385,15 +439,17 @@ public class WeaponManager : MonoBehaviour
             weaponAudioSource.PlayOneShot(gunshotSound);
         }
 
-        if (tracer != null &&
-            muzzlePoint != null)
+        if (tracer == null || muzzlePoint == null || endPoints == null)
+            return;
+
+        for (int i = 0; i < endPoints.Length; i++)
         {
-            StartCoroutine(
-                ShowTracer(
-                    muzzlePoint.position,
-                    endPoint
-                )
-            );
+            // The first tracer is the one from the prefab, the others (shotgun) are copies.
+            LineRenderer line = i == 0
+                ? tracer
+                : Instantiate(tracer, tracer.transform.parent);
+
+            StartCoroutine(ShowTracer(line, muzzlePoint.position, endPoints[i], i > 0));
         }
     }
 
@@ -417,22 +473,12 @@ public class WeaponManager : MonoBehaviour
     private IEnumerator Reload()
     {
         isReloading = true;
+        reloadStartTime = Time.time;
 
-        Debug.Log("Reloading...");
+        yield return new WaitForSeconds(weaponData.reloadTime);
 
-        yield return new WaitForSeconds(
-            weaponData.reloadTime
-        );
-
-        int ammoNeeded =
-            weaponData.magazineSize -
-            currentAmmo;
-
-        int ammoToLoad =
-            Mathf.Min(
-                ammoNeeded,
-                reserveAmmo
-            );
+        int ammoNeeded = weaponData.magazineSize - currentAmmo;
+        int ammoToLoad = Mathf.Min(ammoNeeded, reserveAmmo);
 
         currentAmmo += ammoToLoad;
         reserveAmmo -= ammoToLoad;
@@ -441,36 +487,19 @@ public class WeaponManager : MonoBehaviour
 
         isReloading = false;
         reloadRoutine = null;
-
-        Debug.Log(
-            "Reload complete: " +
-            currentAmmo +
-            " / " +
-            reserveAmmo
-        );
     }
 
-    private IEnumerator ShowTracer(
-        Vector3 startPoint,
-        Vector3 endPoint
-    )
+    private IEnumerator ShowTracer(LineRenderer line, Vector3 startPoint, Vector3 endPoint, bool destroyAfter)
     {
-        tracer.enabled = true;
+        line.enabled = true;
+        line.SetPosition(0, startPoint);
+        line.SetPosition(1, endPoint);
 
-        tracer.SetPosition(
-            0,
-            startPoint
-        );
+        yield return new WaitForSeconds(tracerDuration);
 
-        tracer.SetPosition(
-            1,
-            endPoint
-        );
-
-        yield return new WaitForSeconds(
-            tracerDuration
-        );
-
-        tracer.enabled = false;
+        if (destroyAfter)
+            Destroy(line.gameObject);
+        else
+            line.enabled = false;
     }
 }

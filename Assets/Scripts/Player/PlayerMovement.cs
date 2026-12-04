@@ -80,6 +80,9 @@ public class PlayerMovement : MonoBehaviour
     // keeps working, so you don't hang in the air (the game never pauses).
     public bool InputEnabled { get; set; } = true;
 
+    // Slower while aiming down sights (set by WeaponAim every frame).
+    public float SpeedMultiplier { get; set; } = 1f;
+
     // Low hitbox: crouching or sliding. Synced to other players by NetworkPlayer.
     public bool IsCrouching => crouched || sliding;
     public bool IsSliding => sliding;
@@ -196,6 +199,8 @@ public class PlayerMovement : MonoBehaviour
 
             if (input.y < -0.1f)
                 targetSpeed *= backwardsFactor;
+
+            targetSpeed *= SpeedMultiplier;
 
             Vector3 targetVelocity = wishDirection * targetSpeed;
 

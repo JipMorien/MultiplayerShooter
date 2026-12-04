@@ -13,10 +13,23 @@ MonoBehaviour:
   m_Name: PistolData
   m_EditorClassIdentifier: Assembly-CSharp::WeaponData
   weaponName: Pistol
-  damage: 8
-  range: 100
-  fireRate: 3
-  magazineSize: 12
-  reserveAmmo: 48
-  reloadTime: 1.5
+  damage: 34
+  headshotMultiplier: 1.5
+  falloffStart: 18
+  minDamageFactor: 0.7
+  range: 80
+  fireRate: 6
   automatic: 0
+  pellets: 1
+  pelletSpread: 0
+  hipSpread: 1.2
+  adsSpread: 0.2
+  hasScope: 0
+  adsZoom: 1.15
+  scopeFov: 18
+  adsTime: 0.12
+  adsMoveSpeed: 0.8
+  adsOffset: {x: 0, y: 0, z: 0}
+  magazineSize: 12
+  reserveAmmo: 60
+  reloadTime: 1.4

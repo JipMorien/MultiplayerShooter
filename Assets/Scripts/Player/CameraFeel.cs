@@ -29,6 +29,7 @@ public class CameraFeel : MonoBehaviour
     private Camera cam;
     private CharacterController controller;
     private PlayerMovement movement;
+    private WeaponAim weaponAim;
     private float tilt;
 
     private Vector3 startLocalPosition;
@@ -81,7 +82,15 @@ public class CameraFeel : MonoBehaviour
         bobWeight = Mathf.Lerp(bobWeight, moving ? 1f : 0f, dt * 8f);
         bobTimer += dt * speed * bobFrequency;
 
+        if (weaponAim == null)
+            weaponAim = transform.root.GetComponentInChildren<WeaponAim>(true);
+
+        float aimed = weaponAim != null ? weaponAim.AimAmount : 0f;
+
         float amount = bobAmount * Mathf.Clamp(speed / 5f, 0.5f, 1.6f) * bobWeight;
+
+        // Steadier while aiming down sights.
+        amount *= 1f - 0.85f * aimed;
 
         Vector3 bobOffset = new Vector3(
             Mathf.Cos(bobTimer * 0.5f) * amount * 0.6f,
@@ -126,7 +135,17 @@ public class CameraFeel : MonoBehaviour
         baseFov = GameSettings.Fov;
 
         float targetFov = baseFov + (sliding ? slideFovBoost : sprinting ? sprintFovBoost : 0f);
-        cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFov, dt * fovLerpSpeed);
+
+        // Aiming zooms in (iron sights a little, a scope a lot). Fast, so a scope snaps in.
+        if (weaponAim != null && aimed > 0f)
+        {
+            targetFov = Mathf.Lerp(targetFov, weaponAim.AimFov(baseFov), aimed);
+            cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFov, dt * 25f);
+        }
+        else
+        {
+            cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFov, dt * fovLerpSpeed);
+        }
 
         // --------------------
         // Shot kick

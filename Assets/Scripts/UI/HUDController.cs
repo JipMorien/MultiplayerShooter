@@ -56,6 +56,16 @@ public class HUDController : MonoBehaviour
             bool hit = Time.time < hitEndTime;
 
             crosshair.color = hit ? hitColor : crosshairColor;
+
+            // No crosshair while aiming down sights (the sights are the crosshair).
+            WeaponAim aim = weaponManager != null ? weaponManager.GetComponent<WeaponAim>() : null;
+
+            if (aim != null)
+            {
+                Color c = crosshair.color;
+                c.a *= 1f - aim.AimAmount;
+                crosshair.color = c;
+            }
             crosshair.rectTransform.localScale =
                 Vector3.one * (hit ? 1.5f : 1f);
         }

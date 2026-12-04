@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Unity.Netcode;
 using Unity.Netcode.Components;
 using UnityEngine;
@@ -106,11 +107,12 @@ public class NetworkWeapon : NetworkBehaviour
         networkPlayer.AttachRemoteWeapon();
     }
 
-    // The client only sends where it shoots and with which weapon.
-    // The host looks up damage, range and fire rate itself.
+    // The client only sends where it shoots, with which weapon, and the seed
+    // for the shotgun pellets. The host looks up damage, range and pellets itself.
     public void RequestShot(
         Vector3 origin,
         Vector3 direction,
+        int seed,
         KitData kit,
         int slot)
     {
@@ -120,7 +122,7 @@ public class NetworkWeapon : NetworkBehaviour
             NetworkManager.ServerTime.Time -
             NetworkTransform.GetTickLatencyInSeconds();
 
-        ShootServerRpc(origin, direction, KitRegistry.IndexOf(kit), slot, viewTime);
+        ShootServerRpc(origin, direction, seed, KitRegistry.IndexOf(kit), slot, viewTime);
     }
 
     // Runs on the host only.
@@ -128,6 +130,7 @@ public class NetworkWeapon : NetworkBehaviour
     private void ShootServerRpc(
         Vector3 origin,
         Vector3 direction,
+        int seed,
         int kit,
         int slot,
         double viewTime)
@@ -144,7 +147,11 @@ public class NetworkWeapon : NetworkBehaviour
         // Shooting ends your protection (otherwise you could get kills from your spawn).
         networkPlayer.EndSpawnProtection();
 
-        Vector3 endPoint = origin + direction * weapon.range;
+        int pellets = Mathf.Clamp(weapon.pellets, 1, 32);
+        Vector3[] endPoints = new Vector3[pellets];
+
+        // Damage per target: all pellets that hit the same player count as one hit.
+        Dictionary<Health, TargetHit> damage = new Dictionary<Health, TargetHit>();
 
         // The host also sees the other players with interpolation, so the
         // moment in the history is viewTime + its own interpolation time.
@@ -152,78 +159,112 @@ public class NetworkWeapon : NetworkBehaviour
         double now = NetworkManager.ServerTime.Time;
         double rewindTime = viewTime + NetworkTransform.GetTickLatencyInSeconds();
 
-        RaycastHit[] hits;
-
         LagCompensation.Rewind(rewindTime, now, networkPlayer);
 
         try
         {
-            hits = Physics.RaycastAll(origin, direction, weapon.range);
+            for (int i = 0; i < pellets; i++)
+            {
+                // Same pellet pattern as the client calculated (same seed).
+                Vector3 pelletDirection = Ballistics.PelletDirection(
+                    direction, seed, i, pellets, weapon.pelletSpread);
+
+                endPoints[i] = TraceBullet(weapon, origin, pelletDirection, damage);
+            }
         }
         finally
         {
             LagCompensation.Restore();
         }
 
-        System.Array.Sort(
-            hits,
-            (a, b) => a.distance.CompareTo(b.distance)
-        );
-
-        foreach (RaycastHit hit in hits)
+        foreach (KeyValuePair<Health, TargetHit> hit in damage)
         {
-            // On the host the shooter can stand slightly differently than on
-            // the client, so ignore the shooter's own collider.
-            if (hit.collider.transform.IsChildOf(transform))
-                continue;
-
-            endPoint = hit.point;
-
-            Health target =
-                hit.collider.GetComponentInParent<Health>();
-
-            NetworkPlayer victim =
-                target != null ? target.GetComponent<NetworkPlayer>() : null;
-
-            // Just respawned: the bullet stops, but deals no damage.
-            if (victim != null && victim.IsSpawnProtected)
-                break;
-
-            if (target != null)
-            {
-                bool wasAlive = !target.IsDead;
-
-                target.TakeDamage(weapon.damage);
-
-                if (wasAlive)
-                {
-                    HitConfirmedRpc();
-                }
-
-                if (wasAlive && target.IsDead)
-                {
-                    KillConfirmedRpc();
-
-                    // Only kills on players count for the scoreboard, not on the dummy.
-                    if (victim != null)
-                    {
-                        victim.AddDeath();
-                        networkPlayer.AddKill();
-                    }
-
-                    KillFeedRpc(
-                        networkPlayer.DisplayName,
-                        weapon.weaponName,
-                        victim != null ? victim.DisplayName : target.name,
-                        OwnerClientId,
-                        victim != null ? victim.OwnerClientId : ulong.MaxValue);
-                }
-            }
-
-            break;
+            ApplyDamage(weapon, hit.Key, hit.Value, direction);
         }
 
-        ShowShotRpc(endPoint);
+        ShowShotRpc(endPoints);
+    }
+
+    // One bullet (or pellet): where it stops, and how much damage it does to whom.
+    private Vector3 TraceBullet(WeaponData weapon, Vector3 origin, Vector3 direction, Dictionary<Health, TargetHit> damage)
+    {
+        // On the host the shooter can stand slightly differently than on
+        // the client, so Trace skips the shooter's own player.
+        if (!Ballistics.Trace(origin, direction, weapon.range, transform, out RaycastHit hit))
+            return origin + direction * weapon.range;
+
+        Health target = hit.collider.GetComponentInParent<Health>();
+        NetworkPlayer victim = target != null ? target.GetComponent<NetworkPlayer>() : null;
+
+        // Just respawned: the bullet stops, but deals no damage.
+        if (victim != null && victim.IsSpawnProtected)
+            return hit.point;
+
+        if (target != null)
+        {
+            float amount = weapon.DamageAt(hit.distance);
+
+            // Head hitbox (head + helmet of the soldier model).
+            bool head = Ballistics.IsHeadshot(hit);
+
+            if (head)
+                amount *= weapon.headshotMultiplier;
+
+            // Several pellets on one player: one hit, at the first pellet's spot.
+            if (!damage.TryGetValue(target, out TargetHit total))
+                total.Point = hit.point;
+
+            total.Damage += amount;
+            total.Head |= head;
+            damage[target] = total;
+        }
+
+        return hit.point;
+    }
+
+    // Everything the pellets of one shot did to one target.
+    private struct TargetHit
+    {
+        public float Damage;
+        public Vector3 Point;
+        public bool Head;
+    }
+
+    private void ApplyDamage(WeaponData weapon, Health target, TargetHit hit, Vector3 direction)
+    {
+        NetworkPlayer victim = target.GetComponent<NetworkPlayer>();
+        bool wasAlive = !target.IsDead;
+
+        target.TakeDamage(hit.Damage);
+
+        if (wasAlive)
+        {
+            HitConfirmedRpc();
+
+            NetworkObject targetObject = target.GetComponent<NetworkObject>();
+
+            if (targetObject != null)
+                HitReactionRpc(targetObject, hit.Point, direction, hit.Head);
+        }
+
+        if (wasAlive && target.IsDead)
+        {
+            KillConfirmedRpc();
+
+            // Only kills on players count for the scoreboard, not on the dummy.
+            if (victim != null)
+            {
+                victim.AddDeath();
+                networkPlayer.AddKill();
+            }
+
+            KillFeedRpc(
+                networkPlayer.DisplayName,
+                weapon.weaponName,
+                victim != null ? victim.DisplayName : target.name,
+                OwnerClientId,
+                victim != null ? victim.OwnerClientId : ulong.MaxValue);
+        }
     }
 
     // Rejects shots that can't be right: unknown weapon, dead,
@@ -275,6 +316,19 @@ public class NetworkWeapon : NetworkBehaviour
         }
     }
 
+    // Everyone sees the hit player flinch. The shooter already played it
+    // locally when firing, so that it shows without delay.
+    [Rpc(SendTo.NotOwner)]
+    private void HitReactionRpc(NetworkObjectReference target, Vector3 point, Vector3 direction, bool head)
+    {
+        // A dedicated server has nobody looking.
+        if (!IsClient)
+            return;
+
+        if (target.TryGet(out NetworkObject targetObject))
+            HitEffects.Play(targetObject.GetComponent<Health>(), point, direction, head);
+    }
+
     // Only the shooter gets to see that they got a kill.
     [Rpc(SendTo.Owner)]
     private void KillConfirmedRpc()
@@ -301,8 +355,8 @@ public class NetworkWeapon : NetworkBehaviour
 
     // The shooter already saw the effect locally.
     [Rpc(SendTo.NotOwner)]
-    private void ShowShotRpc(Vector3 endPoint)
+    private void ShowShotRpc(Vector3[] endPoints)
     {
-        weaponManager.PlayShotEffects(endPoint);
+        weaponManager.PlayShotEffects(endPoints);
     }
 }

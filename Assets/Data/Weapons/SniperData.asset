@@ -13,10 +13,23 @@ MonoBehaviour:
   m_Name: SniperData
   m_EditorClassIdentifier: Assembly-CSharp::WeaponData
   weaponName: Sniper
-  damage: 100
-  range: 200
-  fireRate: 0.5
-  magazineSize: 6
-  reserveAmmo: 18
-  reloadTime: 3
+  damage: 95
+  headshotMultiplier: 2
+  falloffStart: 300
+  minDamageFactor: 1
+  range: 300
+  fireRate: 0.8
   automatic: 0
+  pellets: 1
+  pelletSpread: 0
+  hipSpread: 7
+  adsSpread: 0
+  hasScope: 1
+  adsZoom: 1
+  scopeFov: 16
+  adsTime: 0.32
+  adsMoveSpeed: 0.45
+  adsOffset: {x: 0, y: 0, z: 0}
+  magazineSize: 5
+  reserveAmmo: 25
+  reloadTime: 3

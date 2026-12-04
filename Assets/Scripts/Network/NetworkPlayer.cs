@@ -51,6 +51,8 @@ public class NetworkPlayer : NetworkBehaviour
         public Vector3 Position;
         public Quaternion Rotation;
         public float Height;
+        public float Crouch; // soldier rig, the hitboxes hang on it
+        public float Pitch;
     }
 
     // 64 samples at 60 per second = just over 1 second back.
@@ -249,6 +251,10 @@ public class NetworkPlayer : NetworkBehaviour
         controller = GetComponent<CharacterController>();
         networkTransform = GetComponent<NetworkTransform>();
         soldier = GetComponentInChildren<SoldierLook>(true);
+
+        // Bullets hit these boxes on the soldier model, not the movement capsule.
+        if (soldier != null)
+            PlayerHitboxes.Build(soldier.transform, health);
     }
 
     public override void OnNetworkSpawn()
@@ -405,7 +411,9 @@ public class NetworkPlayer : NetworkBehaviour
             Time = time,
             Position = transform.position,
             Rotation = transform.rotation,
-            Height = controller.height
+            Height = controller.height,
+            Crouch = soldier != null ? soldier.CrouchAmount : 0f,
+            Pitch = soldier != null ? soldier.CurrentPitch : 0f
         };
     }
 
@@ -442,7 +450,9 @@ public class NetworkPlayer : NetworkBehaviour
         ApplyPose(
             Vector3.Lerp(older.Position, newer.Position, t),
             Quaternion.Slerp(older.Rotation, newer.Rotation, t),
-            t < 0.5f ? older.Height : newer.Height
+            t < 0.5f ? older.Height : newer.Height,
+            Mathf.Lerp(older.Crouch, newer.Crouch, t),
+            Mathf.Lerp(older.Pitch, newer.Pitch, t)
         );
 
         return true;
@@ -450,14 +460,18 @@ public class NetworkPlayer : NetworkBehaviour
 
     public void RestorePose()
     {
-        ApplyPose(savedPose.Position, savedPose.Rotation, savedPose.Height);
+        ApplyPose(savedPose.Position, savedPose.Rotation, savedPose.Height, savedPose.Crouch, savedPose.Pitch);
     }
 
-    private void ApplyPose(Vector3 position, Quaternion rotation, float height)
+    private void ApplyPose(Vector3 position, Quaternion rotation, float height, float crouch, float pitch)
     {
         transform.SetPositionAndRotation(position, rotation);
         controller.height = height;
         controller.center = new Vector3(0f, height / 2f, 0f);
+
+        // The hitboxes hang on the soldier rig: put it in the pose of that moment too.
+        if (soldier != null)
+            soldier.SnapPose(crouch, pitch);
     }
 
     private void OnCrouchingChanged(bool previous, bool current)
