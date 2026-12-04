@@ -51,6 +51,11 @@ public class WeaponManager : MonoBehaviour
 
     private NetworkWeapon networkWeapon;
     private CameraFeel cameraFeel;
+    private PlayerMovement movement;
+
+    // Like in CoD: shooting stops a sprint, and the first shot comes a moment later.
+    private const float SprintToFireTime = 0.12f;
+    private const float SprintBlockAfterShot = 0.35f;
 
     // The "Muzzle" point on the barrel of the current weapon.
     private Transform currentMuzzle;
@@ -59,6 +64,7 @@ public class WeaponManager : MonoBehaviour
     {
         networkWeapon = GetComponentInParent<NetworkWeapon>();
         cameraFeel = playerCamera.GetComponent<CameraFeel>();
+        movement = GetComponentInParent<PlayerMovement>();
 
         ApplyKit(activeKit);
 
@@ -261,6 +267,17 @@ public class WeaponManager : MonoBehaviour
         {
             wantsToShoot =
                 Mouse.current.leftButton.wasPressedThisFrame;
+        }
+
+        if (wantsToShoot && movement != null && movement.IsSprinting)
+        {
+            movement.BlockSprint(SprintBlockAfterShot);
+            nextFireTime = Mathf.Max(nextFireTime, Time.time + SprintToFireTime);
+        }
+        else if (wantsToShoot && movement != null)
+        {
+            // Keep the sprint off while you keep shooting.
+            movement.BlockSprint(SprintBlockAfterShot);
         }
 
         if (wantsToShoot &&

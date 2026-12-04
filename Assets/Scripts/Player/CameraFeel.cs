@@ -12,18 +12,24 @@ public class CameraFeel : MonoBehaviour
 
     [Header("Sprint FOV")]
     [SerializeField] private float sprintFovBoost = 8f;
-    [SerializeField] private float sprintSpeedThreshold = 6f;
+    [SerializeField] private float sprintFovMinSpeed = 4.5f;
     [SerializeField] private float fovLerpSpeed = 8f;
 
     [Header("Landing")]
     [SerializeField] private float landingDip = 0.12f;
     [SerializeField] private float landingRecovery = 8f;
 
+    [Header("Slide")]
+    [SerializeField] private float slideFovBoost = 10f;
+    [SerializeField] private float slideTilt = 4f;
+
     [Header("Shot kick")]
     [SerializeField] private float kickRecovery = 12f;
 
     private Camera cam;
     private CharacterController controller;
+    private PlayerMovement movement;
+    private float tilt;
 
     private Vector3 startLocalPosition;
     private float baseFov;
@@ -42,6 +48,7 @@ public class CameraFeel : MonoBehaviour
     {
         cam = GetComponent<Camera>();
         controller = GetComponentInParent<CharacterController>();
+        movement = GetComponentInParent<PlayerMovement>();
 
         startLocalPosition = transform.localPosition;
         baseFov = cam.fieldOfView;
@@ -109,15 +116,16 @@ public class CameraFeel : MonoBehaviour
         // Sprint FOV
         // --------------------
 
-        bool sprinting =
-            Keyboard.current != null &&
-            Keyboard.current.leftShiftKey.isPressed &&
-            speed > sprintSpeedThreshold;
+        bool sprinting = movement != null
+            ? movement.IsSprinting && speed > sprintFovMinSpeed
+            : Keyboard.current != null && Keyboard.current.leftShiftKey.isPressed && speed > sprintFovMinSpeed;
+
+        bool sliding = movement != null && movement.IsSliding;
 
         // FOV from the options menu.
         baseFov = GameSettings.Fov;
 
-        float targetFov = baseFov + (sprinting ? sprintFovBoost : 0f);
+        float targetFov = baseFov + (sliding ? slideFovBoost : sprinting ? sprintFovBoost : 0f);
         cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFov, dt * fovLerpSpeed);
 
         // --------------------
@@ -127,6 +135,9 @@ public class CameraFeel : MonoBehaviour
         kickPitch = Mathf.Lerp(kickPitch, 0f, dt * kickRecovery);
         kickYaw = Mathf.Lerp(kickYaw, 0f, dt * kickRecovery);
 
-        transform.localRotation = Quaternion.Euler(-kickPitch, kickYaw, 0f);
+        // Lean a little into a slide.
+        tilt = Mathf.Lerp(tilt, sliding ? slideTilt : 0f, dt * 10f);
+
+        transform.localRotation = Quaternion.Euler(-kickPitch, kickYaw, tilt);
     }
 }
